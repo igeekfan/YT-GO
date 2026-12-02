@@ -1,4 +1,4 @@
-import {type FormEvent, type ReactNode, useId, useRef, useState} from 'react'
+import {type ChangeEvent, type FormEvent, type ReactNode, useId, useRef, useState} from 'react'
 import {ListPlus} from 'lucide-react'
 import {toast} from 'sonner'
 import {useI18n} from '../../i18n/context'
@@ -29,23 +29,69 @@ const STATUS_VARIANTS: Record<string, BadgeProps['variant']> = {
     error: 'destructive',
 }
 
+const MAX_LINK_FILE_KIB = 128
+
+function isSelectable(entry: BatchEntry) {
+    return entry.status === 'valid' || entry.status === 'error'
+}
+
 export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, options, directoryField}: Props) {
     const {t} = useI18n()
     const inputId = useId()
+    const fileInput = useRef<HTMLInputElement>(null)
     const [draft, setDraft] = useState('')
     const [reviewedInput, setReviewedInput] = useState('')
     const [entries, setEntries] = useState<BatchEntry[]>([])
-    const [activity, setActivity] = useState<'reviewing' | 'queueing' | null>(null)
+    const [activity, setActivity] = useState<'importing' | 'reviewing' | 'queueing' | null>(null)
+    const [importError, setImportError] = useState('')
     const [reviewError, setReviewError] = useState('')
     const queuedKeys = useRef(new Set<string>())
     const needsReview = draft !== reviewedInput
     const readyCount = entries.filter(entry => entry.status === 'valid').length
     const queuedCount = entries.filter(entry => entry.status === 'queued').length
+    const selectableCount = entries.filter(isSelectable).length
     const selected = entries.filter(entry => entry.selected)
+    const allSelected = selected.length === selectableCount
+
+    const importLinks = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.currentTarget.files?.[0]
+        event.currentTarget.value = ''
+        if (!file || activity) return
+
+        setImportError('')
+        setReviewError('')
+        if (!file.name.toLowerCase().endsWith('.txt')) {
+            setImportError('batch.importType')
+            return
+        }
+        if (file.size > MAX_LINK_FILE_KIB * 1024) {
+            setImportError('batch.importSize')
+            return
+        }
+
+        setActivity('importing')
+        try {
+            const text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()).replace(/\r\n?/g, '\n')
+            if (!text.trim()) {
+                setImportError('batch.importEmpty')
+                return
+            }
+            if (text.includes('\0')) {
+                setImportError('batch.importReadFailed')
+                return
+            }
+            setDraft(current => current && !current.endsWith('\n') ? `${current}\n${text}` : current + text)
+        } catch {
+            setImportError('batch.importReadFailed')
+        } finally {
+            setActivity(null)
+        }
+    }
 
     const reviewLinks = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         if (!draft.trim() || !needsReview || activity) return
+        setImportError('')
         setReviewError('')
         setActivity('reviewing')
         try {
@@ -94,6 +140,7 @@ export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, opt
         setDraft('')
         setReviewedInput('')
         setEntries([])
+        setImportError('')
         setReviewError('')
         queuedKeys.current.clear()
     }
@@ -117,11 +164,16 @@ export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, opt
                     readOnly={activity !== null}
                     onChange={event => {
                         setDraft(event.target.value)
+                        setImportError('')
                         setReviewError('')
                     }}
                     className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30 sm:text-sm"
                 />
-                <div className="flex justify-end gap-2">
+                <input ref={fileInput} type="file" accept=".txt" hidden onChange={importLinks} />
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={!!activity} onClick={() => fileInput.current?.click()}>
+                        {activity === 'importing' ? t('batch.importing') : t('batch.import')}
+                    </Button>
                     <Button type="button" variant="ghost" size="sm" disabled={!!activity || (!draft && entries.length === 0)} onClick={clearLinks}>
                         {t('action.clear')}
                     </Button>
@@ -132,6 +184,7 @@ export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, opt
             </form>
 
             <div role="status">
+                {importError && <p className="text-sm text-destructive">{t(importError, {limit: MAX_LINK_FILE_KIB})}</p>}
                 {reviewError && <p className="text-sm text-destructive">{t('batch.reviewFailed')} · {reviewError}</p>}
                 {entries.length > 0 && !needsReview && (
                     <p id={`${inputId}-summary`} className="text-xs text-muted-foreground">
@@ -142,10 +195,23 @@ export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, opt
 
             {entries.length > 0 && !needsReview && (
                 <form className="space-y-3" method="post" onSubmit={queueSelected} aria-label={t('batch.reviewedLinks')} aria-describedby={`${inputId}-summary`}>
+                    {selectableCount > 1 && (
+                        <div className="flex items-center gap-2.5 px-3">
+                            <Checkbox
+                                id={`${inputId}-select-all`}
+                                checked={allSelected || (selected.length > 0 ? 'indeterminate' : false)}
+                                disabled={!!activity}
+                                onCheckedChange={checked => setEntries(current => current.map(entry =>
+                                    isSelectable(entry) ? {...entry, selected: checked === true} : entry
+                                ))}
+                            />
+                            <Label htmlFor={`${inputId}-select-all`} className="cursor-pointer py-1">{t('batch.selectAll')}</Label>
+                        </div>
+                    )}
                     <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
                         {entries.map(entry => {
                             const rowId = `${inputId}-${entry.line}`
-                            const adjustable = entry.status === 'valid' || entry.status === 'error'
+                            const adjustable = isSelectable(entry)
                             return (
                                 <li key={entry.line} className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2">
                                     <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -175,7 +241,7 @@ export default function BatchDownloadPanel({outputDir, hasFixedDir, quality, opt
                         })}
                     </ul>
 
-                    {entries.some(entry => entry.status === 'valid' || entry.status === 'error') && (
+                    {selectableCount > 0 && (
                         <>
                             {directoryField}
                             <div className="flex justify-end">
