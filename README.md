@@ -20,7 +20,7 @@ YT-GO inherits **all platforms supported by yt-dlp** (1800+ sites), including:
 - Format probing with single or combined video+audio selection
 - Batch download for playlists and channels with item selection
 - Concurrent downloads with configurable parallelism
-- Download history with search, filter, retry, and re-download
+- Download history with search, filter, retry, and re-download. Saved unfinished tasks can be retried with their original media options after restarting the app.
 - Real-time progress, speed, ETA tracking
 - Subtitle download with language selection and optional embedding
 - Chapter embedding and SponsorBlock markers

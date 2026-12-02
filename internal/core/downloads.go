@@ -17,14 +17,6 @@ import (
 	"github.com/lrstanley/go-ytdlp"
 )
 
-func (s *Service) cleanupTransientDownloads() error {
-	db := s.database()
-	if db == nil {
-		return nil
-	}
-	return db.Where("status IN ?", []string{"pending", "downloading", "cancelled"}).Delete(&DownloadRecord{}).Error
-}
-
 func (s *Service) loadFromDB() error {
 	db := s.database()
 	if db == nil {
@@ -95,7 +87,7 @@ func (s *Service) enqueueDownloadLocked(req DownloadRequest, ytdlpPath string, i
 		s.enqueueTaskSaveLocked(task)
 		return queuedDownload{taskID: taskID, ready: job.ready}, nil
 	default:
-		control.cancel()
+		control.cancel(nil)
 		return queuedDownload{}, ErrDownloadQueueFull
 	}
 }

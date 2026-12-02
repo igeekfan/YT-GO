@@ -68,6 +68,17 @@ func openDB() (*gorm.DB, error) {
 	return db, nil
 }
 
+func recoverInterruptedDownloads(db *gorm.DB, message string) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("status = ?", "cancelled").Delete(&DownloadRecord{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&DownloadRecord{}).
+			Where("status IN ?", []string{"pending", "downloading"}).
+			Updates(map[string]any{"status": "error", "error": message, "speed": "", "eta": ""}).Error
+	})
+}
+
 func taskToRecord(t *DownloadTask) DownloadRecord {
 	return DownloadRecord{
 		ID:         t.ID,

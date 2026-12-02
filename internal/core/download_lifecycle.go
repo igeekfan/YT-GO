@@ -32,7 +32,7 @@ type downloadJob struct {
 
 type downloadControl struct {
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	eventMu       sync.Mutex
 	processMu     sync.Mutex
@@ -44,7 +44,7 @@ type downloadControl struct {
 }
 
 func newDownloadControl(parent context.Context) *downloadControl {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancelCause(parent)
 	return &downloadControl{ctx: ctx, cancel: cancel, terminate: platform.TerminateProcessTree}
 }
 
@@ -78,8 +78,7 @@ func (c *downloadControl) detachProcess(pid int) {
 	}
 }
 
-func (c *downloadControl) cancelAndTerminate() error {
-	c.cancel()
+func (c *downloadControl) terminateProcess() error {
 	c.processMu.Lock()
 	defer c.processMu.Unlock()
 	pid := c.pid
@@ -161,28 +160,22 @@ func (s *Service) runDownloadJob(job downloadJob) {
 		job.control.workerExited.Store(true)
 		if recovered := recover(); recovered != nil {
 			err := fmt.Errorf("download worker panic: %v", recovered)
-			if terminateErr := job.control.cancelAndTerminate(); terminateErr != nil {
+			job.control.cancel(nil)
+			if terminateErr := job.control.terminateProcess(); terminateErr != nil {
 				s.emitLog("failed to terminate process tree for task %s: %v", job.taskID, terminateErr)
 				return
 			}
 			s.emitDownloadLog(job.taskID, "[YT-GO] "+err.Error())
-			if job.control.ctx.Err() != nil {
-				s.finishDownload(job.taskID, job.control, downloadCancelled, downloadResult{}, context.Canceled)
-			} else {
-				s.finishDownload(job.taskID, job.control, downloadFailed, downloadResult{}, err)
-			}
+			s.finishDownload(job.taskID, job.control, downloadCancelled, downloadResult{}, context.Canceled)
 		}
 	}()
 	s.executeDownload(job)
 }
 
 func (s *Service) markDownloadStarted(taskID string, control *downloadControl) bool {
-	if control.ctx.Err() != nil {
-		return false
-	}
 	var snapshot *DownloadTask
 	s.mu.Lock()
-	if active, ok := s.activeDownloads[taskID]; ok && active == control {
+	if s.activeDownloads[taskID] == control && control.ctx.Err() == nil {
 		if task, exists := s.downloads[taskID]; exists && task.Status == "pending" {
 			task.Status = "downloading"
 			snapshot = cloneDownloadTask(task)
@@ -202,7 +195,11 @@ func (s *Service) finishDownload(taskID string, control *downloadControl, outcom
 		if outcome == downloadCompleted && len(result.youtubeVideoIDs) != 0 && control.ctx.Err() != nil {
 			outcome = downloadCancelled
 		}
-		control.cancel()
+		if outcome == downloadCancelled && context.Cause(control.ctx) == ErrServiceClosed {
+			outcome = downloadFailed
+			runErr = ErrServiceClosed
+		}
+		control.cancel(nil)
 		control.eventMu.Lock()
 		defer control.eventMu.Unlock()
 		var snapshot *DownloadTask
@@ -221,7 +218,11 @@ func (s *Service) finishDownload(taskID string, control *downloadControl, outcom
 				removed = true
 			case downloadFailed:
 				task.Status = "error"
-				if runErr != nil {
+				if runErr == ErrServiceClosed {
+					task.Error = s.i18n.T("download.interrupted")
+					task.Speed = ""
+					task.ETA = ""
+				} else if runErr != nil {
 					task.Error = downloadErrorURLPattern.ReplaceAllStringFunc(runErr.Error(), downloadHistoryURL)
 				}
 				snapshot = cloneDownloadTask(task)
@@ -293,7 +294,8 @@ func (s *Service) CancelDownload(taskID string) error {
 	if !ok {
 		return fmt.Errorf("task not found or not active")
 	}
-	if err := control.cancelAndTerminate(); err != nil {
+	control.cancel(nil)
+	if err := control.terminateProcess(); err != nil {
 		s.emitLog("failed to terminate process tree for task %s: %v", taskID, err)
 		return fmt.Errorf("cancel task %s: %w", taskID, err)
 	}
@@ -303,7 +305,7 @@ func (s *Service) CancelDownload(taskID string) error {
 	return nil
 }
 
-// Shutdown stops accepting work, cancels active downloads, drains persistence,
+// Shutdown stops accepting work, interrupts unfinished downloads, drains persistence,
 // and closes the database. The shutdown continues safely if ctx expires.
 func (s *Service) Shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
@@ -320,24 +322,25 @@ func (s *Service) Shutdown(ctx context.Context) error {
 }
 
 func (s *Service) shutdown() {
+	type activeTask struct {
+		id      string
+		control *downloadControl
+	}
 	s.lifecycleMu.Lock()
 	s.accepting = false
+	s.mu.RLock()
+	active := make([]activeTask, 0, len(s.activeDownloads))
+	for id, control := range s.activeDownloads {
+		control.cancel(ErrServiceClosed)
+		active = append(active, activeTask{id: id, control: control})
+	}
+	s.mu.RUnlock()
 	started := s.runtimeStarted
 	if started {
 		close(s.jobs)
 	}
 	s.lifecycleMu.Unlock()
 
-	type activeTask struct {
-		id      string
-		control *downloadControl
-	}
-	s.mu.RLock()
-	active := make([]activeTask, 0, len(s.activeDownloads))
-	for id, control := range s.activeDownloads {
-		active = append(active, activeTask{id: id, control: control})
-	}
-	s.mu.RUnlock()
 	var terminationErrors []error
 	for _, task := range active {
 		s.mu.RLock()
@@ -346,7 +349,7 @@ func (s *Service) shutdown() {
 			status = current.Status
 		}
 		s.mu.RUnlock()
-		if err := task.control.cancelAndTerminate(); err != nil {
+		if err := task.control.terminateProcess(); err != nil {
 			s.emitLog("failed to terminate process tree for task %s: %v", task.id, err)
 			terminationErrors = append(terminationErrors, fmt.Errorf("cancel task %s: %w", task.id, err))
 			continue

@@ -99,18 +99,17 @@ func (s *Service) Startup() error {
 	s.dbMu.Lock()
 	s.db = db
 	s.dbMu.Unlock()
-	if err := s.cleanupTransientDownloads(); err != nil {
+	settings := s.GetSettings()
+	if settings.Language != "" {
+		s.i18n.SetLang(Lang(settings.Language))
+	}
+	if err := recoverInterruptedDownloads(db, s.i18n.T("download.interrupted")); err != nil {
 		s.discardDatabase()
 		return err
 	}
 	if err := s.loadFromDB(); err != nil {
 		s.discardDatabase()
 		return err
-	}
-	settings := s.GetSettings()
-	// Initialize i18n language from saved settings
-	if settings.Language != "" {
-		s.i18n.SetLang(Lang(settings.Language))
 	}
 	maxConcurrent := settings.MaxConcurrent
 	if maxConcurrent < 1 {

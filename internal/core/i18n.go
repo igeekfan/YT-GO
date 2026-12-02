@@ -48,6 +48,7 @@ var translations = map[Lang]map[string]string{
 		"download.url_invalid":       "请输入包含主机名的 HTTP 或 HTTPS 下载链接。",
 		"download.retry_active":      "此任务正在排队或下载。",
 		"download.retry_credentials": "请重新粘贴包含访问凭据的原始链接。",
+		"download.interrupted":       "上次退出时下载中断，可重试。",
 
 		// errhint.go — cookie source description
 		"hint.cookies.browser":     "当前使用浏览器 Cookies: %s。",
@@ -140,6 +141,7 @@ var translations = map[Lang]map[string]string{
 		"download.url_invalid":       "Enter an HTTP or HTTPS download URL with a host.",
 		"download.retry_active":      "This task is already queued or downloading.",
 		"download.retry_credentials": "Paste the original URL with its access credentials again.",
+		"download.interrupted":       "The app closed before this download finished. You can retry it.",
 
 		// errhint.go — cookie source description
 		"hint.cookies.browser":     "Currently using browser cookies: %s.",

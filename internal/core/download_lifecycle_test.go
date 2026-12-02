@@ -326,6 +326,108 @@ func TestCancellingPendingDownloadCannotResurrectDatabaseRecord(t *testing.T) {
 	}
 }
 
+func TestShutdownPreservesUnfinishedDownloads(t *testing.T) {
+	newIncrementalYtDlpFixture(t)
+	service := openDownloadTestService(t)
+	service.limiter.SetLimit(1)
+	ready := make(chan struct{}, 1)
+	service.SetHooks(Hooks{DownloadLog: func(_ string, line string) {
+		if line == "[fixture] ready to cancel" {
+			ready <- struct{}{}
+		}
+	}})
+	dir := t.TempDir()
+	running, err := service.StartDownload(DownloadRequest{
+		URL: "https://youtu.be/CancelVid01", OutputDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		t.Fatal("download process did not start")
+	}
+	pending, err := service.StartDownload(DownloadRequest{
+		URL: "https://youtu.be/SecondVid01", OutputDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	restarted := openDownloadTestService(t)
+	for _, id := range []string{running, pending} {
+		task, err := restarted.GetDownload(id)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if task.Status != "error" || task.Error == "" {
+			t.Errorf("task %s was not marked recoverable: %+v", id, task)
+		}
+	}
+}
+
+func TestStartupRecoversUnfinishedDownloadsWithOriginalOptions(t *testing.T) {
+	useLocalDownloadFixture(t)
+	original := openDownloadTestService(t)
+	settings := original.GetSettings()
+	settings.Language = string(LangZhCN)
+	if err := original.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	outputDir := t.TempDir()
+	records := []DownloadRecord{
+		{
+			ID: "interrupted", Status: "downloading", Speed: "900KB/s", ETA: "00:10",
+			URL: "https://video.example/watch?id=123", Quality: "fa:251", OutputDir: outputDir,
+			MediaOptions: &downloadMediaOptions{FilenameTemplate: "original-%(id)s.%(ext)s", AudioFormat: "opus"},
+		},
+		{ID: "legacy-pending", Status: "pending"},
+		{ID: "finished", Status: "completed", Progress: 100},
+		{ID: "failed", Status: "error", Error: "source unavailable"},
+		{ID: "cancelled", Status: "cancelled"},
+	}
+	if err := original.db.Create(&records).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := original.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := openDownloadTestService(t)
+	for _, id := range []string{"interrupted", "legacy-pending"} {
+		task, err := restarted.GetDownload(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.Status != "error" || task.Error != translations[LangZhCN]["download.interrupted"] || task.Speed != "" || task.ETA != "" {
+			t.Errorf("task %s was not marked recoverable: %+v", id, task)
+		}
+	}
+	finished, err := restarted.GetDownload("finished")
+	if err != nil || finished.Status != "completed" || finished.Progress != 100 {
+		t.Fatalf("completed task changed: %+v, %v", finished, err)
+	}
+	failed, err := restarted.GetDownload("failed")
+	if err != nil || failed.Status != "error" || failed.Error != "source unavailable" {
+		t.Fatalf("failed task changed: %+v, %v", failed, err)
+	}
+	if _, err := restarted.GetDownload("cancelled"); err == nil {
+		t.Fatal("explicitly cancelled task was recovered")
+	}
+
+	retry, command := runDownloadAttempt(t, restarted, func() (string, error) {
+		return restarted.RetryDownload("interrupted", nil)
+	})
+	if retry.OutputDir != outputDir {
+		t.Errorf("retry output directory = %q, want %q", retry.OutputDir, outputDir)
+	}
+	assertDownloadCommand(t, command, []string{"--format 251", "--audio-format opus", "original-%(id)s.%(ext)s"}, nil)
+}
+
 func TestPersistenceSaveCopiesTaskBeforeWriterUsesIt(t *testing.T) {
 	service := newPersistenceTestService(t)
 	task := &DownloadTask{
