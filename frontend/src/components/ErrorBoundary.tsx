@@ -1,4 +1,5 @@
 import React from 'react'
+import {TriangleAlert} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {useI18n} from '../i18n/context'
 
@@ -35,9 +36,9 @@ class ErrorBoundaryInner extends React.Component<ErrorBoundaryProps & {t: (key: 
             return (
                 <div className="flex h-screen items-center justify-center bg-background">
                     <div className="text-center space-y-4 max-w-md p-6">
-                        <div className="text-5xl">⚠️</div>
+                        <TriangleAlert className="mx-auto size-10 text-warning" aria-hidden="true" />
                         <h2 className="text-lg font-semibold">{t('errorBoundary.title')}</h2>
-                        <p className="text-sm text-muted-foreground break-all">
+                        <p className="text-sm text-muted-foreground break-words">
                             {this.state.error?.message || 'Unknown error'}
                         </p>
                         <div className="flex gap-2 justify-center">

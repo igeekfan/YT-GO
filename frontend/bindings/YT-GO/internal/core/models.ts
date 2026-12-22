@@ -15,6 +15,19 @@ export interface DownloadProfile {
     "writeSubtitles": boolean;
     "subtitleLangs": string;
     "embedSubtitles": boolean;
+
+    /**
+     * The options below follow the app settings while they are nil.
+     */
+    "embedChapters"?: boolean | null;
+    "sponsorBlock"?: boolean | null;
+    "saveThumbnail"?: boolean | null;
+    "saveDescription"?: boolean | null;
+
+    /**
+     * AutoApply names the kind of link that selects this profile: "single", "collection", "batch" or empty.
+     */
+    "autoApply"?: string;
 }
 
 /**

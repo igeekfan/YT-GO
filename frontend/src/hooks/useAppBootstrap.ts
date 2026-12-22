@@ -4,21 +4,14 @@ import {
     CheckYtDlp,
     fetchWebConfig,
     GetSettings,
-    InstallYtDlp,
     IsFirstRun,
-    UpdateYtDlp,
 } from '../lib/backend'
 import {AuthStatus} from '../lib/auth'
-import {Settings, YtDlpStatus} from '../types'
-import {useI18n} from '../i18n/context'
-import {toast} from 'sonner'
+import {Settings} from '../types'
 
 export function useAppBootstrap(authStatus: AuthStatus, applySettings: (settings: Settings) => void) {
-    const {t} = useI18n()
-    const [ytdlp, setYtdlp] = useState<YtDlpStatus | null>(null)
-    const [isUpdatingYtDlp, setIsUpdatingYtDlp] = useState(false)
-    const [isInstallingYtDlp, setIsInstallingYtDlp] = useState(false)
-    const [showSetupWizard, setShowSetupWizard] = useState(false)
+    const [ytdlpMissing, setYtdlpMissing] = useState(false)
+    const [setupMode, setSetupMode] = useState<'first' | 'reopened' | null>(null)
 
     useEffect(() => {
         if (authStatus !== 'ready') return
@@ -32,8 +25,7 @@ export function useAppBootstrap(authStatus: AuthStatus, applySettings: (settings
             ])
             if (!active) return
 
-            if (statusResult.status === 'fulfilled') setYtdlp(statusResult.value)
-            else setYtdlp({available: false, version: '', path: ''})
+            setYtdlpMissing(statusResult.status === 'rejected' || !statusResult.value.available)
 
             if (settingsResult.status === 'fulfilled') {
                 const settings = settingsResult.value
@@ -44,9 +36,9 @@ export function useAppBootstrap(authStatus: AuthStatus, applySettings: (settings
                 try {
                     const firstRun = await IsFirstRun()
                     if (!active) return
-                    if (firstRun) setShowSetupWizard(true)
+                    if (firstRun) setSetupMode('first')
                 } catch {
-                    if (active) setShowSetupWizard(true)
+                    if (active) setSetupMode('first')
                 }
             }
         }
@@ -55,46 +47,18 @@ export function useAppBootstrap(authStatus: AuthStatus, applySettings: (settings
         return () => { active = false }
     }, [authStatus, applySettings])
 
-    const updateYtDlp = useCallback(async () => {
-        setIsUpdatingYtDlp(true)
-        try {
-            await UpdateYtDlp()
-            toast.success(t('ytdlp.updateSuccess'))
-            setYtdlp(await CheckYtDlp())
-        } catch (error: any) {
-            toast.error(t('ytdlp.updateFail') + (error?.message ? `: ${error.message}` : ''))
-        } finally {
-            setIsUpdatingYtDlp(false)
-        }
-    }, [t])
-
-    const installYtDlp = useCallback(async () => {
-        setIsInstallingYtDlp(true)
-        try {
-            await InstallYtDlp()
-            toast.success(t('ytdlp.installSuccess'))
-            setYtdlp(await CheckYtDlp())
-        } catch (error: any) {
-            toast.error(t('ytdlp.installFail') + (error?.message ? `: ${error.message}` : ''))
-        } finally {
-            setIsInstallingYtDlp(false)
-        }
-    }, [t])
-
     const recheckYtDlp = useCallback(() => {
-        void CheckYtDlp().then(setYtdlp)
+        void CheckYtDlp().then(status => setYtdlpMissing(!status.available))
     }, [])
 
-    const closeSetupWizard = useCallback(() => setShowSetupWizard(false), [])
+    const openSetupWizard = useCallback(() => setSetupMode('reopened'), [])
+    const closeSetupWizard = useCallback(() => setSetupMode(null), [])
 
     return {
-        ytdlp,
-        isUpdatingYtDlp,
-        isInstallingYtDlp,
-        showSetupWizard,
-        updateYtDlp,
-        installYtDlp,
+        ytdlpMissing,
+        setupMode,
         recheckYtDlp,
+        openSetupWizard,
         closeSetupWizard,
     }
 }

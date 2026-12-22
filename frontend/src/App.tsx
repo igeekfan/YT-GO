@@ -1,163 +1,116 @@
-import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react'
+import {lazy, Suspense, useMemo, useState} from 'react'
 import {useAuthStatus} from './hooks/useAuthStatus'
 import {useSettingsController} from './hooks/useSettingsController'
 import {useAppBootstrap} from './hooks/useAppBootstrap'
 import {useDownloadFeed} from './hooks/useDownloadFeed'
 import {useAppUpdate} from './hooks/useAppUpdate'
 import {useMediaDownload} from './hooks/useMediaDownload'
+import {useViewHistory} from './hooks/useViewHistory'
+import {useI18n} from './i18n/context'
 import {getWebConfig} from './lib/backend'
+import {drawsTitleBar} from './lib/desktop_window'
+import {isActiveTask} from './lib/tasks'
+import {AppShellContext, type SettingsTab} from './lib/view'
 import AuthBoundary from './components/app/AuthBoundary'
-import AppHeader from './components/app/AppHeader'
-import ConsolePanel from './components/app/ConsolePanel'
-import DownloadNotifications from './components/app/DownloadNotifications'
-import DownloadWorkspace from './components/download/DownloadWorkspace'
-import DownloadList from './components/DownloadList'
+import AppNav from './components/app/AppNav'
+import LogDrawer from './components/app/LogDrawer'
+import TitleActions from './components/app/TitleActions'
+import TitleRow from './components/app/TitleRow'
+import UpdateDialog from './components/app/UpdateDialog'
+import DownloadPage from './components/download/DownloadPage'
 
-const SettingsWorkspace = lazy(() => import('./components/SettingsWorkspace'))
+const TasksPage = lazy(() => import('./components/tasks/TasksPage'))
+const PlansPage = lazy(() => import('./components/plans/PlansPage'))
+const NetworkPage = lazy(() => import('./components/settings/NetworkPage'))
+const SettingsPage = lazy(() => import('./components/settings/SettingsPage'))
 const SetupWizard = lazy(() => import('./components/SetupWizard'))
-const DirBrowser = lazy(() => import('./components/DirBrowser'))
 
 function App() {
+    const {t} = useI18n()
     const settings = useSettingsController()
     const auth = useAuthStatus()
     const bootstrap = useAppBootstrap(auth.status, settings.applySettingsToUI)
     const downloadFeed = useDownloadFeed(auth.status, settings.sendNotification)
-    const appUpdate = useAppUpdate(auth.status)
-    const updateVersion = appUpdate.info?.hasUpdate ? appUpdate.info.latestVersion : undefined
+    const activeCount = downloadFeed.downloads.filter(isActiveTask).length
+    const appUpdate = useAppUpdate(auth.status, activeCount)
+    const {view, navigate} = useViewHistory()
+    const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
+    const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+    const [logsOpen, setLogsOpen] = useState(false)
+    const {openSetupWizard} = bootstrap
+    const titleActions = <TitleActions appUpdate={appUpdate} theme={settings.theme} onToggleTheme={settings.handleQuickThemeToggle} />
+    const titlePath = [t(`nav.${view}`), ...view === 'settings' ? [t(`settings.tab.${settingsTab}`)] : []]
+    const current = settings.currentSettings
     const media = useMediaDownload({
-        settings: settings.currentSettings,
-        profile: settings.selectedDownloadProfile,
+        settings: current,
+        profiles: settings.downloadProfiles,
+        onSaveProfiles: settings.saveDownloadProfiles,
         hasFixedDir: getWebConfig()?.hasFixedDir ?? false,
     })
-    const [showSettings, setShowSettings] = useState(false)
-    const [settingsLoaded, setSettingsLoaded] = useState(false)
-    const homeScrollYRef = useRef(0)
 
-    const openSettings = useCallback(() => {
-        if (showSettings) return
+    const shell = useMemo(() => ({
+        navigate,
+        openSettings: (tab: SettingsTab) => {
+            setSettingsTab(tab)
+            navigate('settings')
+        },
+        openTask: (id: string | null) => {
+            setOpenTaskId(id)
+            navigate('tasks')
+        },
+        toggleLogs: () => setLogsOpen(open => !open),
+        openGuide: openSetupWizard,
+    }), [navigate, openSetupWizard])
 
-        setSettingsLoaded(true)
-        homeScrollYRef.current = window.scrollY
-        if (window.history.state?.ytGoSettings !== true) {
-            window.history.pushState(
-                {...(window.history.state ?? {}), ytGoSettings: true},
-                '',
-                window.location.href,
-            )
-        }
-        setShowSettings(true)
-    }, [showSettings])
-
-    const closeSettings = useCallback(() => {
-        if (!showSettings) return
-        if (window.history.state?.ytGoSettings === true) {
-            window.history.back()
-            return
-        }
-        setShowSettings(false)
-    }, [showSettings])
-
-    useEffect(() => {
-        const handlePopState = (event: PopStateEvent) => {
-            const settingsOpen = event.state?.ytGoSettings === true
-            setShowSettings(settingsOpen)
-            if (!settingsOpen) {
-                window.requestAnimationFrame(() => {
-                    window.scrollTo({top: homeScrollYRef.current, left: 0, behavior: 'auto'})
-                })
-            }
-        }
-
-        window.addEventListener('popstate', handlePopState)
-        return () => window.removeEventListener('popstate', handlePopState)
-    }, [])
-    const [showDirBrowser, setShowDirBrowser] = useState(false)
-    const [dirBrowserLoaded, setDirBrowserLoaded] = useState(false)
-    const openDirBrowser = useCallback(() => {
-        setDirBrowserLoaded(true)
-        setShowDirBrowser(true)
-    }, [])
     return (
         <AuthBoundary status={auth.status} onRetry={auth.retry} onAuthenticated={auth.markAuthenticated}>
-            <div className="min-h-screen bg-background">
-                <AppHeader
-                    ytdlp={bootstrap.ytdlp}
-                    isUpdatingYtDlp={bootstrap.isUpdatingYtDlp}
-                    language={settings.lang}
-                    theme={settings.theme}
-                    updateVersion={updateVersion}
-                    onUpdateYtDlp={bootstrap.updateYtDlp}
-                    onToggleLanguage={settings.handleQuickLanguageToggle}
-                    onToggleTheme={settings.handleQuickThemeToggle}
-                    onOpenSettings={openSettings}
-                />
-
-                <main className="mx-auto max-w-3xl px-4 py-5 flex flex-col gap-4">
-                    <DownloadWorkspace
-                        ytdlp={bootstrap.ytdlp}
-                        installingYtDlp={bootstrap.isInstallingYtDlp}
-                        settings={settings}
-                        media={media}
-                        onInstallYtDlp={bootstrap.installYtDlp}
-                        onRecheckYtDlp={bootstrap.recheckYtDlp}
-                        onBrowseDirectory={openDirBrowser}
-                        onOpenSettings={openSettings}
+            <AppShellContext.Provider value={shell}>
+                <div className="flex h-dvh flex-col overflow-hidden bg-background sidebar:flex-row">
+                    <AppNav
+                        view={view}
+                        activeCount={activeCount}
+                        needsCookies={!!current && !current.cookiesFile && !current.cookiesFrom}
+                        updateVersion={appUpdate.info?.hasUpdate ? appUpdate.info.latestVersion : undefined}
+                        logsOpen={logsOpen}
+                        actions={titleActions}
                     />
+                    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                        <TitleRow path={titlePath} actions={titleActions} />
+                        {/* A new key starts every page at the top. The size container lets a page use the visible height (cqh). */}
+                        <div key={view} className={`min-h-0 flex-1 overflow-y-auto [container-type:size] ${drawsTitleBar ? 'mr-2' : ''}`}>
+                            <Suspense fallback={null}>
+                                {view === 'download' && (
+                                    <DownloadPage
+                                        ytdlpMissing={bootstrap.ytdlpMissing}
+                                        settings={settings}
+                                        media={media}
+                                        downloads={downloadFeed.downloads}
+                                    />
+                                )}
+                                {view === 'tasks' && (
+                                    <TasksPage settings={current} plans={settings.downloadProfiles.items ?? []} downloads={downloadFeed.downloads} logs={downloadFeed.taskLogs}
+                                        openTaskId={openTaskId} onRemoved={downloadFeed.removeDownloads} />
+                                )}
+                                {view === 'plans' && current && <PlansPage settings={settings} onUsePlan={media.applyPlan} />}
+                                {view === 'network' && <NetworkPage settings={settings} />}
+                                {view === 'settings' && (
+                                    <SettingsPage tab={settingsTab} onTabChange={setSettingsTab} settings={settings} appUpdate={appUpdate}
+                                        onYtDlpUpdated={bootstrap.recheckYtDlp} />
+                                )}
+                            </Suspense>
+                        </div>
+                        {logsOpen && <LogDrawer logs={downloadFeed.consoleLogs} onClear={downloadFeed.clearConsole} onClose={() => setLogsOpen(false)} />}
+                    </main>
+                </div>
 
-                    <div className="space-y-3 animate-fade-in-up delay-3">
-                        <ConsolePanel
-                            logs={downloadFeed.consoleLogs}
-                            open={downloadFeed.showConsole}
-                            onToggle={downloadFeed.toggleConsole}
-                            onClear={downloadFeed.clearConsole}
-                        />
-                        <DownloadList downloads={downloadFeed.downloads} onUpdate={downloadFeed.setDownloads} />
-                    </div>
-                </main>
-
-                <DownloadNotifications notifications={settings.notifications} onDismiss={settings.dismissNotification} />
-
-                {settingsLoaded && (
+                <UpdateDialog appUpdate={appUpdate} />
+                {bootstrap.setupMode && (
                     <Suspense fallback={null}>
-                        <SettingsWorkspace
-                            open={showSettings}
-                            initialSettings={settings.currentSettings}
-                            appUpdate={appUpdate}
-                            onClose={closeSettings}
-                            onSave={settings.stageSettingsSave}
-                            onFlushSave={settings.flushSettings}
-                            onSaved={settings.handleSettingsSaved}
-                            downloadProfiles={settings.downloadProfiles}
-                            savingDownloadProfiles={settings.savingDownloadProfiles}
-                            onSaveDownloadProfiles={settings.saveDownloadProfiles}
-                            onThemePreview={settings.setTheme}
-                            onLanguagePreview={settings.setLang}
-                        />
+                        <SetupWizard settings={settings} closable={bootstrap.setupMode === 'reopened'}
+                            onYtDlpUpdated={bootstrap.recheckYtDlp} onClose={bootstrap.closeSetupWizard} />
                     </Suspense>
                 )}
-
-                {bootstrap.showSetupWizard && (
-                    <Suspense fallback={null}>
-                        <SetupWizard
-                            onComplete={async (outputDir, cookiesFrom, cookiesFile, proxy, language, theme) => {
-                                await settings.saveSetupSettings(outputDir, cookiesFrom, cookiesFile, proxy, language, theme)
-                                bootstrap.closeSetupWizard()
-                            }}
-                        />
-                    </Suspense>
-                )}
-
-                {dirBrowserLoaded && (
-                    <Suspense fallback={null}>
-                        <DirBrowser
-                            open={showDirBrowser}
-                            initialPath={media.outputDir}
-                            onSelect={directory => media.setTaskOption('outputDir', directory)}
-                            onClose={() => setShowDirBrowser(false)}
-                        />
-                    </Suspense>
-                )}
-            </div>
+            </AppShellContext.Provider>
         </AuthBoundary>
     )
 }

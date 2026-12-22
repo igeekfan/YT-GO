@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import {backendMode, GetDownloads} from '../lib/backend'
 import {EventsOn, EventsOnConnectionOpen} from '../lib/runtime'
 import {AuthStatus} from '../lib/auth'
+import {appendLogEntry, createLogEntry, type ConsoleLogEntry} from '../lib/consoleLog'
 import {DownloadTask} from '../types'
 import {useI18n} from '../i18n/context'
 
@@ -16,8 +17,8 @@ export function useDownloadFeed(authStatus: AuthStatus, sendNotification: (title
     const eventRevisionRef = useRef(0)
     const snapshotGenerationRef = useRef(0)
     const snapshotRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const [consoleLogs, setConsoleLogs] = useState<string[]>([])
-    const [showConsole, setShowConsole] = useState(false)
+    const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([])
+    const [taskLogs, setTaskLogs] = useState<Record<string, ConsoleLogEntry[]>>({})
 
     const commitDownloads = useCallback((tasks: DownloadTask[]) => {
         downloadsRef.current = tasks
@@ -109,40 +110,34 @@ export function useDownloadFeed(authStatus: AuthStatus, sendNotification: (title
         return EventsOn('download:remove', (taskId: string) => {
             eventRevisionRef.current++
             commitDownloads(downloadsRef.current.filter(download => download.id !== taskId))
+            setTaskLogs(({[taskId]: _, ...rest}) => rest)
         })
     }, [authStatus, commitDownloads])
 
     useEffect(() => {
         if (authStatus !== 'ready') return
+        // Download lines arrive here too, with the task ID in front.
         return EventsOn('app:log', (message: string) => {
-            const timestamp = new Date().toLocaleTimeString()
-            setConsoleLogs(current => {
-                const next = [...current, `[${timestamp}] ${message}`]
-                return next.length > 200 ? next.slice(-200) : next
-            })
-            setShowConsole(true)
+            const entry = createLogEntry(message)
+            setConsoleLogs(current => appendLogEntry(current, entry))
         })
     }, [authStatus])
 
     useEffect(() => {
         if (authStatus !== 'ready') return
-        return EventsOn('download:log', (data: {taskId: string; line: string}) => {
-            const timestamp = new Date().toLocaleTimeString()
-            setConsoleLogs(current => {
-                const next = [...current, `[${timestamp}] [${data.taskId}] ${data.line}`]
-                return next.length > 200 ? next.slice(-200) : next
-            })
-            setShowConsole(true)
+        return EventsOn('download:log', ({taskId, line}: {taskId: string; line: string}) => {
+            const entry = createLogEntry(line)
+            setTaskLogs(current => ({...current, [taskId]: appendLogEntry(current[taskId] ?? [], entry)}))
         })
     }, [authStatus])
 
-    const toggleConsole = useCallback(() => setShowConsole(current => !current), [])
-    const clearConsole = useCallback(() => {
-        setConsoleLogs([])
-        setShowConsole(false)
-    }, [])
+    const removeDownloads = useCallback((ids: ReadonlySet<string>) => {
+        replaceDownloads(downloadsRef.current.filter(task => !ids.has(task.id)))
+        setTaskLogs(current => Object.fromEntries(Object.entries(current).filter(([id]) => !ids.has(id))))
+    }, [replaceDownloads])
+    const clearConsole = useCallback(() => setConsoleLogs([]), [])
 
-    return {downloads, setDownloads: replaceDownloads, consoleLogs, showConsole, toggleConsole, clearConsole}
+    return {downloads, removeDownloads, consoleLogs, taskLogs, clearConsole}
 }
 
 export type DownloadFeed = ReturnType<typeof useDownloadFeed>

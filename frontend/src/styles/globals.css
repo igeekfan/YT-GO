@@ -1,156 +1,103 @@
 @config "../../tailwind.config.js";
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  /* Wide enough for the sidebar. Below this, the navigation moves to the top. */
+  --breakpoint-sidebar: 56.25rem;
+}
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 9%;
+    color-scheme: light;
+    --background: 220 16% 96%;
+    --foreground: 228 10% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 9%;
+    --card-foreground: 228 10% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 9%;
-    --primary: 0 79% 63%;
+    --popover-foreground: 228 10% 10%;
+    --primary: 228 10% 10%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%;
-    --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 0 79% 63%;
-    --radius: 0.5rem;
+    --secondary: 216 15% 93%;
+    --secondary-foreground: 228 10% 10%;
+    --muted: 216 15% 93%;
+    --muted-foreground: 224 8% 38%;
+    --accent: 216 15% 93%;
+    --accent-foreground: 228 10% 10%;
+    --brand: 1 65% 50%;
+    --brand-foreground: 0 0% 100%;
+    --destructive: 2 71% 42%;
+    --success: 146 64% 25%;
+    --warning: 39 100% 24%;
+    --info: 214 78% 38%;
+    --command: 272 48% 42%;
+    --border: 223 13% 90%;
+    --input: 222 11% 77%;
+    --ring: 228 10% 10%;
+    --switch: 228 10% 10%;
+    --segment: 0 0% 100%;
+    --overlay: 225 17% 9% / 0.4;
+    --radius: 0.5625rem;
   }
 
   .dark {
-    --background: 0 0% 5%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 79% 63%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 14%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14%;
-    --muted-foreground: 0 0% 64%;
-    --accent: 0 0% 14%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62% 30%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 18%;
-    --input: 0 0% 18%;
-    --ring: 0 79% 63%;
-  }
-}
-
-@layer components {
-  .settings-form {
-    overflow: hidden;
-    border-top: 1px solid hsl(var(--border));
-    background: hsl(var(--card));
-  }
-
-  .settings-form > .settings-row,
-  .settings-form > label.settings-row {
-    display: grid;
-    grid-template-columns: minmax(10rem, 0.8fr) minmax(0, 1.4fr);
-    align-items: center;
-    gap: 2rem;
-    min-height: 4.75rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid hsl(var(--border));
-  }
-
-  .settings-form > .settings-row > label,
-  .settings-form > label.settings-row > span {
-    color: hsl(var(--foreground));
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-
-  .settings-form > .settings-row:last-child,
-  .settings-form > label.settings-row:last-child {
-    border-bottom: 0;
-  }
-
-  .settings-form > .settings-row > p {
-    grid-column: 2;
-    margin-top: -0.75rem;
-  }
-
-  .settings-form > label.settings-row {
-    cursor: pointer;
-  }
-
-  .settings-form > label.settings-row > span {
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
-  .settings-dependency-list {
-    background: hsl(var(--card));
-  }
-
-  .settings-dependency-row:last-child {
-    border-bottom: 0;
-  }
-
-  .settings-about-row {
-    display: grid;
-    grid-template-columns: minmax(10rem, 0.8fr) minmax(0, 1.4fr);
-    align-items: center;
-    gap: 2rem;
-    min-height: 4.25rem;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid hsl(var(--border));
-  }
-
-  .settings-about-row > :first-child {
-    color: hsl(var(--foreground));
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-
-  .settings-about-action-row > :last-child {
-    justify-self: end;
-  }
-
-  @media (max-width: 640px) {
-    .settings-form > .settings-row,
-    .settings-form > label.settings-row {
-      grid-template-columns: 1fr;
-      gap: 0.625rem;
-      padding: 0.875rem 1rem;
-    }
-
-    .settings-form > .settings-row > p {
-      grid-column: auto;
-      margin-top: 0;
-    }
-
-    .settings-about-row {
-      grid-template-columns: 1fr;
-      gap: 0.625rem;
-      padding: 0.875rem 1rem;
-    }
-
-    .settings-about-action-row > :last-child {
-      justify-self: start;
-    }
+    color-scheme: dark;
+    --background: 225 9% 9%;
+    --foreground: 220 11% 95%;
+    --card: 220 9% 13%;
+    --card-foreground: 220 11% 95%;
+    --popover: 222 9% 16%;
+    --popover-foreground: 220 11% 95%;
+    --primary: 220 11% 95%;
+    --primary-foreground: 228 10% 10%;
+    --secondary: 225 9% 19%;
+    --secondary-foreground: 220 11% 95%;
+    --muted: 225 9% 19%;
+    --muted-foreground: 223 8% 68%;
+    --accent: 225 9% 21%;
+    --accent-foreground: 220 11% 95%;
+    --destructive: 4 100% 78%;
+    --success: 146 55% 66%;
+    --warning: 40 82% 67%;
+    --info: 211 92% 76%;
+    --command: 270 85% 82%;
+    --border: 222 9% 22%;
+    --input: 224 8% 35%;
+    --ring: 220 11% 95%;
+    --switch: 146 42% 43%;
+    --segment: 224 9% 28%;
+    --overlay: 0 0% 0% / 0.6;
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--input)) transparent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Segoe UI Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+  }
+  /* Chinese fonts draw some kanji differently, so Japanese needs its own list. */
+  :lang(ja) body {
+    font-family: 'Segoe UI Variable', 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', system-ui, sans-serif;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-spin {
+    animation-duration: 1s !important;
   }
 }

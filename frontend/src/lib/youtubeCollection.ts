@@ -32,3 +32,8 @@ export function getYouTubeCollectionKind(input: string): 'playlist' | 'channel' 
         return null
     }
 }
+
+/** YouTube lists removed and private videos under these fixed names. They can no longer be downloaded without access. */
+export function isUnavailableVideo(title: string): boolean {
+    return /^\[(private|deleted) video\]$/i.test(title.trim())
+}

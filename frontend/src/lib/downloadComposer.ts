@@ -25,10 +25,10 @@ interface BuildDownloadOptionsInput {
 
 export function getDownloadDefaults(settings: Settings | null, profile: DownloadProfile | undefined) {
     const options: DownloadOptionState = {
-        saveThumbnail: settings?.saveThumbnail ?? false,
-        saveDescription: settings?.saveDescription ?? false,
-        embedChapters: settings?.embedChapters ?? false,
-        sponsorBlock: settings?.sponsorBlock ?? false,
+        saveThumbnail: profile?.saveThumbnail ?? settings?.saveThumbnail ?? false,
+        saveDescription: profile?.saveDescription ?? settings?.saveDescription ?? false,
+        embedChapters: profile?.embedChapters ?? settings?.embedChapters ?? false,
+        sponsorBlock: profile?.sponsorBlock ?? settings?.sponsorBlock ?? false,
         writeSubtitles: profile?.writeSubtitles ?? settings?.writeSubtitles ?? false,
         embedSubtitles: profile?.embedSubtitles ?? settings?.embedSubtitles ?? false,
     }

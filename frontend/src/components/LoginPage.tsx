@@ -1,9 +1,9 @@
 import {useState} from 'react'
 import {setAuthToken, VerifyAuthToken} from '../lib/backend'
+import AppLogo from './app/AppLogo'
 import {useI18n} from '../i18n/context'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
-import {Lock} from 'lucide-react'
 
 interface Props {
     onAuthenticated: () => void
@@ -35,31 +35,28 @@ export default function LoginPage({onAuthenticated}: Props) {
     }
 
     return (
-        <div className="min-h-screen bg-background flex items-center justify-center px-4">
-            <div className="w-full max-w-sm space-y-6">
-                <div className="text-center space-y-2">
-                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                        <Lock className="h-6 w-6" />
-                    </div>
-                    <h1 className="text-xl font-bold tracking-tight">{t('login.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('login.description')}</p>
-                </div>
-                <form onSubmit={handleSubmit} className="space-y-3">
+        <main className="flex min-h-screen items-center justify-center bg-background px-4">
+            <div className="w-full max-w-sm rounded-2xl border bg-card p-6">
+                <AppLogo className="size-9" />
+                <h1 className="mt-4 text-lg font-semibold">{t('login.title')}</h1>
+                <form onSubmit={handleSubmit} className="mt-1 space-y-3">
+                    <label htmlFor="login-token" className="block text-sm text-muted-foreground">{t('login.description')}</label>
                     <Input
+                        id="login-token"
                         type="password"
                         value={token}
                         onChange={e => { setToken(e.target.value); setError('') }}
                         placeholder={t('login.tokenPlaceholder')}
-                        aria-label={t('login.tokenPlaceholder')}
+                        aria-invalid={!!error}
                         autoFocus
                         disabled={loading}
                     />
-                    {error && <p className="text-xs text-destructive">{error}</p>}
+                    {error && <p role="alert" className="text-[13px] text-destructive">{error}</p>}
                     <Button type="submit" className="w-full" disabled={loading || !token.trim()}>
                         {loading ? t('login.verifying') : t('login.submit')}
                     </Button>
                 </form>
             </div>
-        </div>
+        </main>
     )
 }

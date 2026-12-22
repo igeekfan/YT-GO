@@ -1,91 +1,105 @@
-import {useState, useEffect, useCallback} from 'react'
-import {BrowseDir, BrowseDirResult} from '../lib/backend'
+import {Fragment, useCallback, useEffect, useState} from 'react'
+import {ChevronRight, Folder} from 'lucide-react'
+import {BrowseDir, type BrowseDirResult} from '../lib/backend'
 import {useI18n} from '../i18n/context'
-import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter} from '@/components/ui/dialog'
 import {Button} from '@/components/ui/button'
-import {Input} from '@/components/ui/input'
-import {ScrollArea} from '@/components/ui/scroll-area'
-import {FolderOpen, ArrowUp, Home, Folder} from 'lucide-react'
+import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog'
 
 interface Props {
-    open: boolean; initialPath: string; onSelect: (path: string) => void; onClose: () => void
+    open: boolean
+    initialPath: string
+    onSelect: (path: string) => void
+    onClose: () => void
+}
+
+function getBreadcrumbs({path, homeDir}: BrowseDirResult) {
+    if (!path.startsWith(homeDir)) return []
+    return Array.from(path.slice(homeDir.length).matchAll(/[^\\/]+/g), match => ({
+        name: match[0],
+        path: path.slice(0, homeDir.length + match.index + match[0].length),
+    }))
 }
 
 function DirBrowser({open, initialPath, onSelect, onClose}: Props) {
     const {t} = useI18n()
-    const [currentPath, setCurrentPath] = useState(initialPath || '/')
-    const [dirs, setDirs] = useState<string[]>([])
-    const [parentPath, setParentPath] = useState('')
-    const [homeDir, setHomeDir] = useState('')
+    const [directory, setDirectory] = useState<BrowseDirResult | null>(null)
     const [loading, setLoading] = useState(false)
-    const [manualPath, setManualPath] = useState('')
+    const [error, setError] = useState('')
 
-    const loadDir = useCallback(async (path: string) => {
+    const load = useCallback(async (path: string, fallback?: string) => {
         setLoading(true)
+        setError('')
         try {
-            const result = await BrowseDir(path)
-            setCurrentPath(result.path); setDirs(result.dirs || [])
-            setParentPath(result.parent || ''); setManualPath(result.path)
-            if (result.homeDir) setHomeDir(result.homeDir)
-        } catch { setDirs([]) }
-        finally { setLoading(false) }
+            setDirectory(await BrowseDir(path).catch(error => {
+                if (fallback === undefined) throw error
+                return BrowseDir(fallback)
+            }))
+        } catch (error) {
+            setError(error instanceof Error ? error.message : String(error))
+        } finally {
+            setLoading(false)
+        }
     }, [])
 
-    useEffect(() => { if (open) loadDir(initialPath || homeDir || '/') }, [open, initialPath, homeDir, loadDir])
+    useEffect(() => {
+        // A saved path may no longer exist; start at the download root instead.
+        if (open) void load(initialPath, '')
+        // Only the path at opening time matters.
+    }, [open, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
-    const handleNavigate = (dir: string) => {
-        loadDir(currentPath === '/' ? `/${dir}` : `${currentPath}/${dir}`)
+    const openChild = (name: string) => {
+        if (!directory) return
+        const separator = directory.path.includes('\\') ? '\\' : '/'
+        void load(directory.path.endsWith(separator) ? directory.path + name : directory.path + separator + name)
     }
 
-    const handleSelect = () => { onSelect(currentPath); onClose() }
+    const breadcrumbs = directory ? getBreadcrumbs(directory) : []
 
     return (
-        <Dialog open={open} onOpenChange={(v: boolean) => { if (!v) onClose() }}>
-            <DialogContent className="max-w-md">
+        <Dialog open={open} onOpenChange={next => { if (!next) onClose() }}>
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t('dirBrowser.title')}</DialogTitle>
+                    <DialogDescription>{t('dirBrowser.description')}</DialogDescription>
                 </DialogHeader>
-                <div className="space-y-3">
-                    <div className="flex gap-2">
-                        <Input type="text" value={manualPath} onChange={e => setManualPath(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') { const p = manualPath.trim(); if (p) loadDir(p) } }}
-                            placeholder="/path/to/directory" className="font-mono text-xs" />
-                        <Button variant="outline" size="sm" onClick={() => { const p = manualPath.trim(); if (p) loadDir(p) }}>
-                            {t('dirBrowser.go')}
-                        </Button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => { if (parentPath && parentPath !== currentPath) loadDir(parentPath) }}
-                            disabled={!parentPath || parentPath === currentPath} className="text-xs">
-                            <ArrowUp className="h-3 w-3 mr-1" />{t('dirBrowser.parent')}
-                        </Button>
-                        {homeDir && (
-                            <Button variant="ghost" size="sm" onClick={() => loadDir(homeDir)} className="text-xs">
-                                <Home className="h-3 w-3 mr-1" />{t('dirBrowser.home')}
-                            </Button>
+                <DialogBody>
+                    <nav aria-label={t('dirBrowser.location')} className="-ml-2 mb-2 flex flex-wrap items-center">
+                        <Button variant="ghost" size="sm" className="px-2" disabled={loading} onClick={() => void load('')}>{t('dirBrowser.root')}</Button>
+                        {breadcrumbs.map(crumb => (
+                            <Fragment key={crumb.path}>
+                                <span className="text-muted-foreground" aria-hidden="true">/</span>
+                                <Button variant="ghost" size="sm" disabled={loading} onClick={() => void load(crumb.path)}
+                                    aria-current={crumb.path === directory?.path ? 'location' : undefined} className="max-w-48 shrink px-2">
+                                    <span className="truncate">{crumb.name}</span>
+                                </Button>
+                            </Fragment>
+                        ))}
+                    </nav>
+                    <div className="h-60 overflow-y-auto rounded-xl border p-1" aria-busy={loading}>
+                        {error && <p role="alert" className="break-words px-3 py-2.5 text-[13px] text-destructive">{error}</p>}
+                        {directory?.dirs?.map(name => (
+                            <button key={name} type="button" disabled={loading} onClick={() => openChild(name)}
+                                className="flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-sm:h-11">
+                                <Folder className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 truncate">{name}</span>
+                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            </button>
+                        ))}
+                        {!error && !directory?.dirs?.length && (
+                            <p className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                                {t(loading || !directory ? 'dirBrowser.loading' : 'dirBrowser.empty')}
+                            </p>
                         )}
-                        <span className="flex-1 text-right text-xs text-muted-foreground font-mono truncate">{currentPath}</span>
                     </div>
-                    <ScrollArea className="h-64 rounded-md border">
-                        {loading ? (
-                            <div className="flex items-center justify-center h-full text-sm text-muted-foreground">{t('dirBrowser.loading')}</div>
-                        ) : dirs.length === 0 ? (
-                            <div className="flex items-center justify-center h-full text-sm text-muted-foreground">{t('dirBrowser.empty')}</div>
-                        ) : (
-                            <div className="p-1">
-                                {dirs.map(dir => (
-                                    <Button key={dir} variant="ghost" className="w-full justify-start text-sm h-8 font-normal"
-                                        onClick={() => handleNavigate(dir)}>
-                                        <Folder className="h-4 w-4 mr-2 text-muted-foreground" />{dir}
-                                    </Button>
-                                ))}
-                            </div>
-                        )}
-                    </ScrollArea>
-                </div>
+                </DialogBody>
                 <DialogFooter>
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground" title={directory?.path}>{directory?.path}</span>
                     <Button variant="outline" onClick={onClose}>{t('action.cancel')}</Button>
-                    <Button onClick={handleSelect}>{t('dirBrowser.select')} "{currentPath}"</Button>
+                    <Button disabled={!directory || loading} onClick={() => {
+                        if (!directory) return
+                        onSelect(directory.path)
+                        onClose()
+                    }}>{t('dirBrowser.select')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

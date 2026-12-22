@@ -1,13 +1,19 @@
-import {createContext, useContext, useState, useCallback, ReactNode} from 'react'
+import {createContext, useContext, useState, useCallback, useEffect, ReactNode} from 'react'
 import zhCN from './zh-CN'
 import enUS from './en-US'
 import {SetLang} from '../lib/backend'
 
-type Lang = 'zh-CN' | 'en-US'
+// Every language picker is built from this list.
+export const LANGUAGES = [
+    {code: 'zh-CN', label: '中文'},
+    {code: 'en-US', label: 'English'},
+] as const
+
+export type Lang = (typeof LANGUAGES)[number]['code']
 
 const translations: Record<Lang, Record<string, string>> = {
     'zh-CN': zhCN,
-    'en-US': enUS as Record<string, string>,
+    'en-US': enUS,
 }
 
 const STORAGE_KEY_LANG = 'YT-GOto-lang'
@@ -19,13 +25,13 @@ function detectSystemLang(): Lang {
         .find(value => value.trim().length > 0)
         ?.toLowerCase()
 
-    return locale?.startsWith('zh') ? 'zh-CN' : 'en-US'
+    const base = locale?.split('-')[0]
+    return LANGUAGES.find(({code}) => code.split('-')[0] === base)?.code ?? 'en-US'
 }
 
 function loadLang(): Lang {
     const stored = localStorage.getItem(STORAGE_KEY_LANG)
-    if (stored === 'en-US' || stored === 'zh-CN') return stored
-    return detectSystemLang()
+    return LANGUAGES.find(language => language.code === stored)?.code ?? detectSystemLang()
 }
 
 interface I18nContextValue {
@@ -43,6 +49,11 @@ const I18nContext = createContext<I18nContextValue>({
 export function I18nProvider({children}: {children: ReactNode}) {
     const [lang, setLangState] = useState<Lang>(loadLang)
 
+    // Screen readers and the browser's choice of Chinese or Japanese glyphs depend on this.
+    useEffect(() => {
+        document.documentElement.lang = lang
+    }, [lang])
+
     const setLang = useCallback((l: Lang) => {
         setLangState(l)
         localStorage.setItem(STORAGE_KEY_LANG, l)
@@ -50,7 +61,7 @@ export function I18nProvider({children}: {children: ReactNode}) {
     }, [])
 
     const t = useCallback((key: string, params?: Record<string, string | number>) => {
-        let text = translations[lang]?.[key] || translations['zh-CN'][key] || key
+        let text = translations[lang]?.[key] || translations['en-US'][key] || key
         if (params) {
             for (const [k, v] of Object.entries(params)) {
                 text = text.replace(`{${k}}`, String(v))

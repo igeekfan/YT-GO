@@ -89,6 +89,22 @@ export interface DownloadURLReview {
     "error": string;
 }
 
+export interface FFmpegInstallState {
+    "status": string;
+    "stage": string;
+    "version": string;
+    "percent": number;
+    "upToDate": boolean;
+    "error": string;
+}
+
+export interface FFmpegVersionCheck {
+    "currentVersion": string;
+    "latestVersion": string;
+    "isLatest": boolean;
+    "isDevelopment": boolean;
+}
+
 export interface Format {
     "formatId": string;
     "ext": string;
@@ -136,6 +152,18 @@ export interface PlaylistInfo {
     "uploader": string;
     "count": number;
     "videos": VideoInfo[] | null;
+    "downloadedIds": string[] | null;
+}
+
+export interface ReleaseNote {
+    "version": string;
+    "publishedAt": string;
+    "notes": string;
+}
+
+export interface ReleaseNotesPage {
+    "items": ReleaseNote[] | null;
+    "hasMore": boolean;
 }
 
 export interface Settings {
@@ -183,6 +211,17 @@ export interface UpdateInfo {
     "assetSize": number;
     "assetDigest": string;
     "canInstall": boolean;
+    "restartsApp": boolean;
+}
+
+export interface UpdateState {
+    "status": string;
+    "version": string;
+    "previousVersion": string;
+    "downloaded": number;
+    "total": number;
+    "bytesPerSecond": number;
+    "error": string;
 }
 
 export interface VideoInfo {

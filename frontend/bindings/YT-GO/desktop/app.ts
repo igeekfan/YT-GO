@@ -17,6 +17,14 @@ export function CancelDownload(taskID: string): $CancellablePromise<void> {
     return $Call.ByID(1919306597, taskID);
 }
 
+export function CancelUpdateDownload(): $CancellablePromise<void> {
+    return $Call.ByID(1608372872);
+}
+
+export function CheckFFmpegVersion(): $CancellablePromise<$models.FFmpegVersionCheck> {
+    return $Call.ByID(1404823392);
+}
+
 export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo> {
     return $Call.ByID(3621436565);
 }
@@ -31,10 +39,6 @@ export function CheckYtDlpVersion(): $CancellablePromise<$models.YtDlpVersionChe
 
 export function ClearCompleted(): $CancellablePromise<void> {
     return $Call.ByID(3849182713);
-}
-
-export function DownloadAndInstallUpdate(): $CancellablePromise<void> {
-    return $Call.ByID(1392632982);
 }
 
 export function GetAboutInfo(): $CancellablePromise<$models.AboutInfo> {
@@ -57,8 +61,16 @@ export function GetDiagnosticInfo(): $CancellablePromise<$models.DiagnosticInfo>
     return $Call.ByID(3537264786);
 }
 
+export function GetDownloadRequest(taskID: string): $CancellablePromise<$models.DownloadRequest> {
+    return $Call.ByID(2816911186, taskID);
+}
+
 export function GetDownloads(): $CancellablePromise<($models.DownloadTask | null)[] | null> {
     return $Call.ByID(3010354050);
+}
+
+export function GetFFmpegInstallState(): $CancellablePromise<$models.FFmpegInstallState> {
+    return $Call.ByID(2071489712);
 }
 
 export function GetFormats(url: string): $CancellablePromise<$models.FormatInfo> {
@@ -73,12 +85,28 @@ export function GetPlaylistInfo(url: string): $CancellablePromise<$models.Playli
     return $Call.ByID(2282346579, url);
 }
 
+export function GetReleaseNotes(page: number): $CancellablePromise<$models.ReleaseNotesPage> {
+    return $Call.ByID(3651319343, page);
+}
+
 export function GetSettings(): $CancellablePromise<$models.Settings> {
     return $Call.ByID(3943764484);
 }
 
+export function GetUpdateState(): $CancellablePromise<$models.UpdateState> {
+    return $Call.ByID(2261190461);
+}
+
 export function GetVideoInfo(url: string): $CancellablePromise<$models.VideoInfo> {
     return $Call.ByID(2277814100, url);
+}
+
+export function InstallFFmpeg(): $CancellablePromise<void> {
+    return $Call.ByID(1284473363);
+}
+
+export function InstallUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(126671535);
 }
 
 export function InstallYtDlp(): $CancellablePromise<string> {
@@ -121,6 +149,10 @@ export function RetryDownload(taskID: string): $CancellablePromise<string> {
     return $Call.ByID(2942088203, taskID);
 }
 
+export function RetryDownloadWith(taskID: string, req: $models.DownloadRequest): $CancellablePromise<string> {
+    return $Call.ByID(4021072179, taskID, req);
+}
+
 export function ReviewDownloadURLs(input: string): $CancellablePromise<$models.DownloadURLReview[] | null> {
     return $Call.ByID(2436529045, input);
 }
@@ -137,8 +169,12 @@ export function SelectCookiesFile(): $CancellablePromise<string> {
     return $Call.ByID(336944048);
 }
 
-export function SelectFolder(): $CancellablePromise<string> {
-    return $Call.ByID(916138171);
+/**
+ * SelectFolder opens at the current folder, or at the default download folder.
+ * Without a start folder Windows opens the program's own folder, which cannot be written to.
+ */
+export function SelectFolder(current: string): $CancellablePromise<string> {
+    return $Call.ByID(916138171, current);
 }
 
 export function SetLang(lang: string): $CancellablePromise<void> {
@@ -147,6 +183,10 @@ export function SetLang(lang: string): $CancellablePromise<void> {
 
 export function StartDownload(req: $models.DownloadRequest): $CancellablePromise<string> {
     return $Call.ByID(3175023657, req);
+}
+
+export function StartUpdateDownload(): $CancellablePromise<void> {
+    return $Call.ByID(1557347340);
 }
 
 export function UpdateDeno(): $CancellablePromise<string> {

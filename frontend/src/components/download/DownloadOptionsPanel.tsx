@@ -1,160 +1,119 @@
 import {useId} from 'react'
+import {Search} from 'lucide-react'
 import type {MediaDownloadController} from '../../hooks/useMediaDownload'
 import {getSubtitleSelectionKey, isAudioDownload, type DownloadOptionKey} from '../../lib/downloadComposer'
-import {DEFAULT_FILENAME_TEMPLATE} from '../../lib/downloadProfiles'
 import {useI18n} from '../../i18n/context'
-import {backendMode} from '../../lib/backend'
-import {OutputFormatSelect, PresetQualitySelect} from './DownloadOptionSelects'
+import DirectoryInput from '../fields/DirectoryInput'
+import FilenameTemplateInput from '../fields/FilenameTemplateInput'
+import SubtitleLanguagesInput from '../fields/SubtitleLanguagesInput'
+import {SettingsRow, SettingsSwitchRow} from '../settings/SettingsLayout'
+import {OutputFormatSelect} from './DownloadOptionSelects'
+import FormatSelector from './FormatSelector'
 import {Badge} from '@/components/ui/badge'
 import {Button} from '@/components/ui/button'
 import {Checkbox} from '@/components/ui/checkbox'
-import {Input} from '@/components/ui/input'
-import {Label} from '@/components/ui/label'
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip'
-import {FolderOpen, Info} from 'lucide-react'
+import {InputGroup, InputGroupInput} from '@/components/ui/input-group'
 
 interface Props {
     media: MediaDownloadController
     hasFixedDir: boolean
-    onBrowseDirectory: () => void
+    savingPlan: boolean
 }
 
-export default function DownloadOptionsPanel({media, hasFixedDir, onBrowseDirectory}: Props) {
+export default function DownloadOptionsPanel({media, hasFixedDir, savingPlan}: Props) {
     const {t} = useI18n()
     const id = useId()
-    const {
-        videoInfo, task, setTaskOption,
-        hasAvailableSubtitles, isWechatChannelsVideo,
-        subtitleSearch, setSubtitleSearch,
-        selectedSubtitleLangs, setSelectedSubtitleLangs,
-    } = media
-    const audio = isAudioDownload(media.resolveQuality())
+    const {videoInfo, task, setTaskOption, isWechatChannelsVideo, subtitleSearch, selectedSubtitleLangs, setSelectedSubtitleLangs} = media
+    const audio = isAudioDownload(media.isList ? task.quality : media.resolveQuality())
+    const query = subtitleSearch.trim().toLowerCase()
+    const subtitles = videoInfo?.subtitles?.filter(({name, code}) => `${name || ''} ${code}`.toLowerCase().includes(query)) ?? []
 
-    const options: Array<{key: DownloadOptionKey; label: string}> = [
-        {key: 'saveThumbnail', label: t('downloadOpt.saveThumbnail')},
-        {key: 'saveDescription', label: t('downloadOpt.saveDescription')},
-        ...(!isWechatChannelsVideo ? [{key: 'embedChapters' as const, label: t('downloadOpt.embedChapters')}] : []),
-        ...(!isWechatChannelsVideo ? [
-            {key: 'writeSubtitles' as const, label: t('downloadOpt.writeSubtitles')},
-            ...(task.options.writeSubtitles ? [{key: 'embedSubtitles' as const, label: t('downloadOpt.embedSubtitles')}] : []),
-        ] : []),
-        ...(!isWechatChannelsVideo ? [{key: 'sponsorBlock' as const, label: t('downloadOpt.sponsorBlock')}] : []),
-    ]
+    const optionRow = (key: DownloadOptionKey, label: string, hint?: string) => (
+        <SettingsSwitchRow label={t(label)} hint={hint && t(hint)} checked={task.options[key]}
+            onChange={checked => media.setDownloadOption(key, checked)} />
+    )
+
+    const selectSubtitle = (key: string, selected: boolean) => {
+        setSelectedSubtitleLangs(current => {
+            const next = new Set(current)
+            if (selected) next.add(key)
+            else next.delete(key)
+            return next
+        })
+    }
 
     return (
-        <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5">
-            <div className="grid gap-2.5 sm:grid-cols-2">
-                {!media.hasCustomFormatSelection && (media.formatMode === 'single' || media.formatMode === 'combine') && (
-                    <PresetQualitySelect value={task.quality} onChange={value => setTaskOption('quality', value)} />
-                )}
-                {!isWechatChannelsVideo && (
-                    <OutputFormatSelect audio={audio} value={audio ? task.audioFormat : task.videoContainer}
-                        allowAppDefault onChange={value => setTaskOption(audio ? 'audioFormat' : 'videoContainer', value)} />
-                )}
-            </div>
+        <div className="divide-y border-t">
             {!hasFixedDir && (
-                <div className="space-y-1">
-                    <Label htmlFor={`${id}-directory`} className="text-xs text-muted-foreground">{t('outputDir.label')}</Label>
-                    <div className="flex gap-2">
-                        <Input id={`${id}-directory`} value={task.outputDir} spellCheck={false}
-                            onChange={event => setTaskOption('outputDir', event.target.value)}
-                            placeholder={backendMode === 'web' ? t('outputDir.serverPathPlaceholder') : t('outputDir.placeholder')} />
-                        <Button type="button" variant="outline" onClick={backendMode === 'desktop' ? media.selectFolder : onBrowseDirectory}>
-                            <FolderOpen className="mr-1 h-4 w-4" />{t('outputDir.browse')}
-                        </Button>
-                    </div>
-                </div>
+                <SettingsRow label={t('outputDir.label')} hint={t('downloadOpt.onlyThisTime')} htmlFor={`${id}-directory`}>
+                    <DirectoryInput id={`${id}-directory`} value={task.outputDir}
+                        placeholder={media.hasMixedPlans ? t('outputDir.mixed') : undefined} onChange={value => setTaskOption('outputDir', value)} />
+                </SettingsRow>
             )}
-            <div className="space-y-1">
-                <div className="flex items-center gap-1.5">
-                    <Label htmlFor={`${id}-filename`} className="text-xs text-muted-foreground">{t('downloadOpt.filenameTemplate')}</Label>
-                    <Tooltip>
-                        <TooltipTrigger aria-label={t('downloadOpt.filenameTemplateHelp')}><Info className="h-3 w-3 text-muted-foreground" /></TooltipTrigger>
-                        <TooltipContent className="max-w-xs text-xs space-y-1">
-                            <div>{t('downloadOpt.filenameTemplateHelp')}</div>
-                            <div className="font-mono text-[10px] break-all">%(title)s · %(uploader)s · %(upload_date)s · %(id)s · %(ext)s</div>
-                        </TooltipContent>
-                    </Tooltip>
-                </div>
-                <Input
-                    id={`${id}-filename`}
-                    value={task.filenameTemplate}
-                    onChange={event => setTaskOption('filenameTemplate', event.target.value)}
-                    placeholder={DEFAULT_FILENAME_TEMPLATE}
-                    spellCheck={false}
-                />
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5">
-                {options.map(option => (
-                    <label key={option.key} className="flex items-center gap-1.5 cursor-pointer">
-                        <Checkbox checked={task.options[option.key]}
-                            onCheckedChange={checked => media.setDownloadOption(option.key, checked === true)} />
-                        <span className="text-xs font-normal">{option.label}</span>
-                        {option.key === 'sponsorBlock' && (
-                            <Tooltip>
-                                <TooltipTrigger aria-label={t('downloadOpt.sponsorBlockDesc')}><Info className="h-3 w-3 text-muted-foreground" /></TooltipTrigger>
-                                <TooltipContent className="max-w-xs">{t('downloadOpt.sponsorBlockDesc')}</TooltipContent>
-                            </Tooltip>
-                        )}
-                    </label>
-                ))}
-            </div>
-
-            {task.options.writeSubtitles && !isWechatChannelsVideo && (
-                <div className="space-y-1">
-                    <Label htmlFor={`${id}-languages`} className="text-xs text-muted-foreground">{t('settings.subtitleLangs')}</Label>
-                    <Input id={`${id}-languages`} value={task.subtitleLangs} spellCheck={false}
-                        placeholder={t('settings.subtitleLangsPlaceholder')}
-                        onChange={event => {
-                            setSelectedSubtitleLangs(new Set())
-                            setTaskOption('subtitleLangs', event.target.value)
-                        }} />
-                </div>
+            {videoInfo && <FormatSelector media={media} />}
+            {!isWechatChannelsVideo && (
+                <SettingsRow label={t(audio ? 'settings.audioFormat' : 'settings.mergeOutputFormat')} htmlFor={`${id}-format`}>
+                    <OutputFormatSelect id={`${id}-format`} audio={audio} value={audio ? task.audioFormat : task.videoContainer}
+                        allowAppDefault onChange={value => setTaskOption(audio ? 'audioFormat' : 'videoContainer', value)} />
+                </SettingsRow>
             )}
-
-            {task.options.writeSubtitles && hasAvailableSubtitles && videoInfo && (
-                <div className="space-y-1.5">
-                    <Label htmlFor={`${id}-subtitle-search`} className="text-xs text-muted-foreground">{t('downloadOpt.subtitleSearch')}</Label>
-                    <Input
-                        id={`${id}-subtitle-search`}
-                        type="text"
-                        value={subtitleSearch}
-                        onChange={event => setSubtitleSearch(event.target.value)}
-                        placeholder={t('downloadOpt.subtitleSearch')}
-                        className="h-7 text-xs"
-                    />
-                    <div className="max-h-28 overflow-y-auto rounded-md border">
-                        {videoInfo.subtitles
-                            .filter(subtitle => {
-                                if (!subtitleSearch.trim()) return true
-                                const query = subtitleSearch.toLowerCase()
-                                return (subtitle.name || '').toLowerCase().includes(query) || subtitle.code.toLowerCase().includes(query)
-                            })
-                            .map(subtitle => (
-                                <label key={getSubtitleSelectionKey(subtitle)} className="flex items-center gap-2 px-2.5 py-1 hover:bg-muted/50 cursor-pointer text-xs border-b last:border-b-0">
-                                    <Checkbox checked={selectedSubtitleLangs.has(getSubtitleSelectionKey(subtitle))}
-                                        onCheckedChange={(checked: boolean) => {
-                                            setSelectedSubtitleLangs(current => {
-                                                const next = new Set(current)
-                                                const key = getSubtitleSelectionKey(subtitle)
-                                                if (checked) next.add(key)
-                                                else next.delete(key)
-                                                return next
-                                            })
-                                        }} />
-                                    <span className="flex-1 truncate">{subtitle.name || subtitle.code}</span>
-                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
-                                        {subtitle.auto ? t('downloadOpt.subtitleAuto') : t('downloadOpt.subtitleManual')}
-                                    </Badge>
-                                </label>
-                            ))}
-                    </div>
-                </div>
+            <SettingsRow label={t('downloadOpt.filenameTemplate')} hint={t('downloadOpt.filenameTemplateHelp')} htmlFor={`${id}-filename`}>
+                <FilenameTemplateInput id={`${id}-filename`} value={task.filenameTemplate} onChange={value => setTaskOption('filenameTemplate', value)} />
+            </SettingsRow>
+            {!isWechatChannelsVideo && (
+                <>
+                    {optionRow('writeSubtitles', 'downloadOpt.writeSubtitles')}
+                    {task.options.writeSubtitles && (
+                        <>
+                            <SettingsRow label={t('settings.subtitleLangs')} hint={t('subtitleLangs.hint')} htmlFor={`${id}-languages`}>
+                                <SubtitleLanguagesInput id={`${id}-languages`} value={task.subtitleLangs} onChange={value => {
+                                    setSelectedSubtitleLangs(new Set())
+                                    setTaskOption('subtitleLangs', value)
+                                }} />
+                            </SettingsRow>
+                            {media.hasAvailableSubtitles && (
+                                <div className="space-y-2.5 px-4.5 py-3.5">
+                                    <div>
+                                        <div className="text-sm font-medium">{t('downloadOpt.subtitleTracks')}</div>
+                                        <div className="text-[13px] text-muted-foreground">{t('downloadOpt.subtitleTracksHint')}</div>
+                                    </div>
+                                    <InputGroup>
+                                        <Search aria-hidden="true" />
+                                        <InputGroupInput value={subtitleSearch} aria-label={t('downloadOpt.subtitleSearch')} placeholder={t('downloadOpt.subtitleSearch')}
+                                            onChange={event => media.setSubtitleSearch(event.target.value)} />
+                                    </InputGroup>
+                                    <div className="max-h-48 overflow-y-auto rounded-xl border p-1">
+                                        {subtitles.map(subtitle => {
+                                            const key = getSubtitleSelectionKey(subtitle)
+                                            return (
+                                                <label key={key} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-accent max-sm:min-h-11">
+                                                    <Checkbox checked={selectedSubtitleLangs.has(key)} onCheckedChange={checked => selectSubtitle(key, checked === true)} />
+                                                    <span className="min-w-0 flex-1 truncate">{subtitle.name || subtitle.code}</span>
+                                                    <Badge variant="secondary">{t(subtitle.auto ? 'downloadOpt.subtitleAuto' : 'downloadOpt.subtitleManual')}</Badge>
+                                                </label>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                            {optionRow('embedSubtitles', 'downloadOpt.embedSubtitles')}
+                        </>
+                    )}
+                    {optionRow('embedChapters', 'downloadOpt.embedChapters')}
+                    {optionRow('sponsorBlock', 'downloadOpt.sponsorBlock', 'downloadOpt.sponsorBlockDesc')}
+                </>
             )}
-            {media.hasTaskOverrides && (
-                <Button type="button" variant="ghost" size="sm" onClick={media.resetTaskOptions}>
-                    {t('download.resetTaskOptions')}
+            {optionRow('saveThumbnail', 'downloadOpt.saveThumbnail')}
+            {optionRow('saveDescription', 'downloadOpt.saveDescription')}
+            <SettingsRow label={t('profile.saveCurrent')} hint={t('profile.saveCurrentHint')}>
+                <Button variant="outline" disabled={savingPlan || !task.quality || media.hasMixedPlans} onClick={() => void media.savePlan()}>
+                    {t('profile.saveAs')}
                 </Button>
+            </SettingsRow>
+            {media.hasTaskOverrides && (
+                <div className="px-3 py-2.5">
+                    <Button variant="ghost" onClick={media.resetTaskOptions}>{t('download.resetTaskOptions')}</Button>
+                </div>
             )}
         </div>
     )

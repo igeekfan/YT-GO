@@ -2,8 +2,7 @@ import {apiFetch, apiFetchBlob, apiURL, getWebConfig, setWebConfig, fetchWebConf
 import type {WebConfig} from './api_client'
 import {backendMode} from './backend_mode'
 import type {
-    DownloadOptions, DownloadRequest, DownloadTask, FormatInfo, IncrementalDownloadRequest,
-    IncrementalDownloadResult, IncrementalPlaylistScan, PlaylistInfo, Settings, VideoInfo,
+    DownloadOptions, DownloadRequest, DownloadTask, FormatInfo, PlaylistInfo, Settings, VideoInfo,
 } from '../types'
 import type * as DesktopModels from '../../bindings/YT-GO/desktop/models'
 
@@ -76,6 +75,28 @@ export function UpdateDeno() {
     )
 }
 
+export function CheckFFmpegVersion() {
+    return getDesktop(
+        app => app.CheckFFmpegVersion(),
+        () => apiFetch<DesktopModels.FFmpegVersionCheck>('/api/diagnostics/ffmpeg/version-check')
+    )
+}
+
+// Starts the installation and returns at once. Follow it with GetFFmpegInstallState.
+export function InstallFFmpeg() {
+    return getDesktop<void>(
+        app => app.InstallFFmpeg(),
+        async () => { await apiFetch('/api/diagnostics/ffmpeg/install', {method: 'POST'}) }
+    )
+}
+
+export function GetFFmpegInstallState() {
+    return getDesktop(
+        app => app.GetFFmpegInstallState(),
+        () => apiFetch<DesktopModels.FFmpegInstallState>('/api/diagnostics/ffmpeg/install')
+    )
+}
+
 export function GetVideoInfo(url: string) {
     return getDesktop(
         app => app.GetVideoInfo(url),
@@ -91,27 +112,7 @@ export function GetPlaylistInfo(url: string): Promise<PlaylistInfo> {
     return getDesktop(
         app => app.GetPlaylistInfo(url),
         () => apiFetch<DesktopModels.PlaylistInfo>('/api/video/playlist', {method: 'POST', body: JSON.stringify({url})})
-    ).then(info => ({...info, videos: (info.videos ?? []).map(normalizeVideoInfo)}))
-}
-
-export function ScanYouTubeCollection(url: string): Promise<IncrementalPlaylistScan> {
-    return getDesktop(
-        app => app.ScanYouTubeCollection(url),
-        () => apiFetch<DesktopModels.IncrementalPlaylistScan>('/api/video/playlist/scan', {
-            method: 'POST',
-            body: JSON.stringify({url}),
-        }),
-    ).then(scan => ({...scan, newVideos: scan.newVideos ?? []}))
-}
-
-export function QueueNewYouTubeVideos(request: IncrementalDownloadRequest): Promise<IncrementalDownloadResult> {
-    return getDesktop(
-        app => app.QueueNewYouTubeVideos(request),
-        () => apiFetch<IncrementalDownloadResult>('/api/video/playlist/queue', {
-            method: 'POST',
-            body: JSON.stringify(request),
-        }),
-    )
+    ).then(info => ({...info, videos: (info.videos ?? []).map(normalizeVideoInfo), downloadedIds: info.downloadedIds ?? []}))
 }
 
 export function GetFormats(url: string): Promise<FormatInfo> {
@@ -122,8 +123,8 @@ export function GetFormats(url: string): Promise<FormatInfo> {
 }
 
 // SelectFolder: desktop uses native dialog, web uses text input (server-side path)
-export function SelectFolder() {
-    return getDesktop(app => app.SelectFolder(), () => Promise.resolve(''))
+export function SelectFolder(current: string) {
+    return getDesktop(app => app.SelectFolder(current), () => Promise.resolve(''))
 }
 
 // BrowseDir: list subdirectories on the server (web mode only)
@@ -216,6 +217,28 @@ export function RetryDownload(id: string) {
     )
 }
 
+/** The settings a task was queued with. */
+export function GetDownloadRequest(id: string): Promise<DownloadRequest> {
+    return getDesktop(
+        app => app.GetDownloadRequest(id),
+        () => apiFetch<DownloadRequest>(`/api/downloads/${encodeURIComponent(id)}/request`),
+    )
+}
+
+/** Downloads a finished task again with changed settings. */
+export function RetryDownloadWith(id: string, request: DownloadRequest) {
+    return getDesktop(
+        app => app.RetryDownloadWith(id, request),
+        async () => {
+            const result = await apiFetch<{id: string}>(`/api/downloads/${encodeURIComponent(id)}/request`, {
+                method: 'POST',
+                body: JSON.stringify(request),
+            })
+            return result.id
+        }
+    )
+}
+
 export function GetDownloads() {
     return getDesktop(
         async app => (await app.GetDownloads() ?? []).filter(task => task !== null),
@@ -299,6 +322,15 @@ export function CheckForUpdate() {
     return getDesktop(app => app.CheckForUpdate(), () => apiFetch<DesktopModels.UpdateInfo>('/api/update'))
 }
 
+/** One page of what changed in the published versions, newest first. Pages start at 1. */
+export async function GetReleaseNotes(page: number): Promise<{items: DesktopModels.ReleaseNote[]; hasMore: boolean}> {
+    const {items, hasMore} = await getDesktop(
+        app => app.GetReleaseNotes(page),
+        () => apiFetch<DesktopModels.ReleaseNotesPage>(`/api/update/notes?page=${page}`)
+    )
+    return {items: items ?? [], hasMore}
+}
+
 export function OpenReleasePage() {
     return getDesktop(
         app => app.OpenReleasePage(),
@@ -308,10 +340,24 @@ export function OpenReleasePage() {
     )
 }
 
-export function DownloadAndInstallUpdate() {
-    // A web server cannot replace its own running process. Open the release
-    // page so the user can download the package and restart the service.
-    return getDesktop(app => app.DownloadAndInstallUpdate(), OpenReleasePage)
+// A web server cannot replace its own running process, so only the desktop app
+// updates itself. In web mode the interface links to the release page instead.
+const desktopOnly = () => Promise.reject(new Error('Only the desktop app can update itself'))
+
+export function StartUpdateDownload(): Promise<void> {
+    return getDesktop(app => app.StartUpdateDownload(), desktopOnly)
+}
+
+export function CancelUpdateDownload(): Promise<void> {
+    return getDesktop(app => app.CancelUpdateDownload(), desktopOnly)
+}
+
+export function GetUpdateState(): Promise<DesktopModels.UpdateState> {
+    return getDesktop(app => app.GetUpdateState(), desktopOnly)
+}
+
+export function InstallUpdate(): Promise<void> {
+    return getDesktop(app => app.InstallUpdate(), desktopOnly)
 }
 
 export function GetDiagnosticInfo() {

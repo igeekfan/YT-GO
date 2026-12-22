@@ -1,10 +1,8 @@
 import {useCallback, useRef, useState} from 'react'
 import {toast} from 'sonner'
-import {
-    GetFormats, GetPlaylistInfo, GetVideoInfo,
-    QueueNewYouTubeVideos, ScanYouTubeCollection, SelectFolder, StartDownload,
-} from '../lib/backend'
+import {GetFormats, GetPlaylistInfo, GetVideoInfo, ReviewDownloadURLs, StartDownload} from '../lib/backend'
 import {useI18n} from '../i18n/context'
+import {getErrorMessage, toastError} from '../lib/errorMessage'
 import {
     buildDownloadOptions,
     formatOptionLabel,
@@ -15,23 +13,52 @@ import {
     resolveDownloadQuality,
     sortFormats,
 } from '../lib/downloadComposer'
-import {getYouTubeCollectionKind} from '../lib/youtubeCollection'
+import {createDownloadProfile, createUniqueName, DOWNLOAD_QUALITIES} from '../lib/downloadProfiles'
+import {detectLinkKind, getSingleLink, type LinkKind} from '../lib/linkKind'
+import {getYouTubeCollectionKind, isUnavailableVideo} from '../lib/youtubeCollection'
 import type {
-    DownloadProfile, FormatInfo, IncrementalDownloadResult, IncrementalPlaylistScan, PlaylistInfo, Settings, VideoInfo,
+    DownloadProfile, DownloadProfiles, DownloadURLReview, FormatInfo, PlaylistInfo, Settings, VideoInfo,
 } from '../types'
 
 interface MediaDownloadOptions {
     settings: Settings | null
-    profile: DownloadProfile | undefined
+    profiles: DownloadProfiles
+    onSaveProfiles: (update: (current: DownloadProfiles) => DownloadProfiles) => Promise<void>
     hasFixedDir: boolean
 }
 
 type DownloadDefaults = ReturnType<typeof getDownloadDefaults>
 type TaskOverrides = Partial<Omit<DownloadDefaults, 'options'>> & {options?: Partial<DownloadDefaults['options']>}
 
-interface IncrementalReview {
-    scan: IncrementalPlaylistScan
-    result?: IncrementalDownloadResult
+interface MediaFailure {
+    id: number
+    titleKey: string
+    message: string
+}
+
+/** The plan of one listed link, and the quality when it differs from the plan. */
+interface ItemChoice {
+    planId: string
+    quality?: string
+}
+
+export interface MediaItem {
+    index: number
+    url: string
+    title: string
+    duration: number
+    status: 'ready' | 'downloaded' | 'invalid' | 'duplicate' | 'queued' | 'error'
+    error: string
+    selectable: boolean
+    selected: boolean
+    plan?: DownloadProfile
+    quality: string
+    video?: PlaylistInfo['videos'][number]
+}
+
+/** Returns the value that all entries share, or undefined when they differ. */
+function getShared<Value>(values: Value[]): Value | undefined {
+    return values.every(value => value === values[0]) ? values[0] : undefined
 }
 
 function shouldTryPlaylistFallback(error: unknown): boolean {
@@ -48,7 +75,7 @@ function shouldTryPlaylistFallback(error: unknown): boolean {
     return !nonFallbackSignals.some(signal => message.includes(signal))
 }
 
-export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownloadOptions) {
+export function useMediaDownload({settings, profiles, onSaveProfiles, hasFixedDir}: MediaDownloadOptions) {
     const {t} = useI18n()
     const [url, setUrl] = useState('')
     const [resolvedUrl, setResolvedUrl] = useState('')
@@ -60,28 +87,100 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
     const [selectedVideoFormat, setSelectedVideoFormat] = useState('')
     const [selectedAudioFormat, setSelectedAudioFormat] = useState('')
     const [isGettingFormats, setIsGettingFormats] = useState(false)
-    const [formatExpanded, setFormatExpanded] = useState(true)
-    const [selectedPlaylistItems, setSelectedPlaylistItems] = useState<Set<number>>(new Set())
+    const [formatExpanded, setFormatExpanded] = useState(false)
+    const [linkReviews, setLinkReviews] = useState<DownloadURLReview[] | null>(null)
+    const [selectedItems, setSelectedItems] = useState<ReadonlySet<number>>(new Set())
+    const [itemChoices, setItemChoices] = useState<Record<number, ItemChoice>>({})
+    const [itemResults, setItemResults] = useState<Partial<Record<number, {status: 'queued' | 'error'; error: string}>>>({})
+    // The choice for the current link. Null follows the kind of link, then the remembered plan. An empty ID means no plan.
+    const [chosenPlanId, setChosenPlanId] = useState<string | null>(null)
     const [isGettingInfo, setIsGettingInfo] = useState(false)
     const [isStarting, setIsStarting] = useState(false)
-    const [isScanningCollection, setIsScanningCollection] = useState(false)
-    const [incrementalReview, setIncrementalReview] = useState<IncrementalReview | null>(null)
     const [taskOverrides, setTaskOverrides] = useState<TaskOverrides>({})
     const [selectedSubtitleLangs, setSelectedSubtitleLangs] = useState<Set<string>>(new Set())
     const [subtitleSearch, setSubtitleSearch] = useState('')
+    const [failure, setFailure] = useState<MediaFailure | null>(null)
+    const failureIdRef = useRef(0)
     const infoRequestRef = useRef(0)
     const startingRef = useRef(false)
-    const defaults = getDownloadDefaults(settings, profile)
-    const task = {...defaults, ...taskOverrides, options: {...defaults.options, ...taskOverrides.options}}
-    const outputDir = (hasFixedDir ? settings?.outputDir : task.outputDir)?.trim() || ''
-    const canQuickDownload = isSingleDownloadLink(url.trim())
+
+    const plans = profiles.items ?? []
+    const requestedUrl = getSingleLink(url)
+    const linkKind: LinkKind | null = playlistInfo ? 'collection' : detectLinkKind(url)
+    const isList = !!(playlistInfo || linkReviews)
+    const findPlan = (id: string | undefined) => plans.find(plan => plan.id === id)
+    const basePlan = chosenPlanId === null
+        ? plans.find(plan => plan.autoApply && plan.autoApply === linkKind) ?? findPlan(profiles.selectedId)
+        : findPlan(chosenPlanId)
+
+    const getItemChoice = (index: number) => {
+        const choice = itemChoices[index]
+        const plan = choice ? findPlan(choice.planId) : basePlan
+        return {plan, quality: choice?.quality ?? getDownloadDefaults(settings, plan).quality}
+    }
+
+    const getItems = (): MediaItem[] => {
+        if (playlistInfo) {
+            const downloaded = new Set(playlistInfo.downloadedIds)
+            return playlistInfo.videos.map((video, index) => ({
+                index, url: video.url, title: video.title || video.url || video.id, duration: video.duration, video,
+                status: itemResults[index]?.status ?? (!video.url ? 'invalid' : downloaded.has(video.id) ? 'downloaded' : 'ready'),
+                error: itemResults[index]?.error ?? '',
+                selectable: !!video.url && itemResults[index]?.status !== 'queued',
+                selected: selectedItems.has(index),
+                ...getItemChoice(index),
+            }))
+        }
+        return (linkReviews ?? []).map((review, index) => {
+            const status = itemResults[index]?.status ?? (review.status === 'valid' ? 'ready' : review.status as 'invalid' | 'duplicate')
+            return {
+                index, url: review.url, title: review.url, duration: 0, status,
+                error: itemResults[index]?.error ?? review.error,
+                selectable: status === 'ready' || status === 'error',
+                selected: selectedItems.has(index),
+                ...getItemChoice(index),
+            }
+        })
+    }
+
+    const items = getItems()
+    const pickedItems = items.filter(item => item.selected && item.selectable)
+    // The options describe the ticked rows, so a value is empty while those rows differ.
+    const hasMixedPlans = isList && pickedItems.length > 0 && getShared(pickedItems.map(item => item.plan?.id)) === undefined
+        && pickedItems.some(item => item.plan)
+    const activePlan = !isList || pickedItems.length === 0 ? basePlan : hasMixedPlans ? undefined : pickedItems[0].plan
+
+    const getTask = (plan: DownloadProfile | undefined, quality?: string) => {
+        const defaults = getDownloadDefaults(settings, plan)
+        return {
+            ...defaults, ...taskOverrides,
+            defaultFilename: defaults.filenameTemplate,
+            quality: quality ?? taskOverrides.quality ?? defaults.quality,
+            options: {...defaults.options, ...taskOverrides.options},
+        }
+    }
+    const getOutputDir = (task: DownloadDefaults) => (hasFixedDir ? settings?.outputDir : task.outputDir)?.trim() || ''
+
+    const task = getTask(activePlan, isList && pickedItems.length > 0 ? getShared(pickedItems.map(item => item.quality)) ?? '' : undefined)
+    if (hasMixedPlans && taskOverrides.outputDir === undefined) task.outputDir = ''
+    const outputDir = getOutputDir(task)
+    const hasDirectory = hasFixedDir || (hasMixedPlans
+        ? pickedItems.every(item => getOutputDir(getTask(item.plan)))
+        : !!outputDir)
+    const canQuickDownload = linkKind === 'single' && isSingleDownloadLink(requestedUrl)
+
+    const reportFailure = (titleKey: string, error: unknown) => {
+        setFailure({id: ++failureIdRef.current, titleKey, message: getErrorMessage(error)})
+    }
 
     const resetResolvedMedia = useCallback(() => {
+        setFailure(null)
         setResolvedUrl('')
         setIsGettingInfo(false)
         setIsGettingFormats(false)
-        setIsScanningCollection(false)
-        setIncrementalReview(null)
+        setLinkReviews(null)
+        setItemChoices({})
+        setItemResults({})
         setVideoInfo(null)
         setPlaylistInfo(null)
         setFormatInfo(null)
@@ -89,7 +188,7 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
         setSelectedFormat('')
         setSelectedVideoFormat('')
         setSelectedAudioFormat('')
-        setSelectedPlaylistItems(new Set())
+        setSelectedItems(new Set())
         setSelectedSubtitleLangs(new Set())
         setSubtitleSearch('')
         setFormatExpanded(false)
@@ -102,12 +201,10 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
         resetResolvedMedia()
     }, [resetResolvedMedia])
 
-    const clearCurrentInput = useCallback(() => {
-        infoRequestRef.current++
-        setUrl('')
-        setTaskOverrides({})
-        resetResolvedMedia()
-    }, [resetResolvedMedia])
+    const clearInput = useCallback(() => {
+        handleURLChange('')
+        setChosenPlanId(null)
+    }, [handleURLChange])
 
     const videoOnlyFormats = formatInfo?.formats.filter(format => format.hasVideo && !format.hasAudio) || []
     const audioOnlyFormats = formatInfo?.formats.filter(format => format.hasAudio && !format.hasVideo) || []
@@ -117,17 +214,31 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
     })
     const combineAudioFormats = audioOnlyFormats.sort((a, b) => (b.tbr || b.filesize || 0) - (a.tbr || a.filesize || 0))
     const hasSeparateTrackFormats = videoOnlyFormats.length > 0 && audioOnlyFormats.length > 0
-    const hasCustomFormatSelection = !!selectedFormat || !!selectedVideoFormat || !!selectedAudioFormat
     const hasAvailableSubtitles = (videoInfo?.subtitles?.length || 0) > 0
     const isWechatChannelsVideo = videoInfo?.platform === 'WeChat Channels'
-    const collectionKind = playlistInfo?.kind === 'channel' ? 'channel' : 'playlist'
-    const youtubeCollectionKind = getYouTubeCollectionKind(url)
-    const canScanCollection = youtubeCollectionKind !== null
+    // Looking up the video of such a link leaves its playlist out.
+    const hasPlaylistToOpen = !!videoInfo && getYouTubeCollectionKind(requestedUrl) === 'video-with-playlist'
 
     const getFormatOptionLabel = (format: FormatInfo['formats'][number]) => {
         if (format.formatId === 'wechat:origin') return t('format.wechatOriginal')
         if (format.formatId === 'wechat:preview') return t('format.wechatPreview')
         return formatOptionLabel(format)
+    }
+
+    const getCustomFormatLabel = () => {
+        const labels = [selectedFormat, selectedVideoFormat, selectedAudioFormat].flatMap(formatId => {
+            const format = formatId && formatInfo?.formats.find(item => item.formatId === formatId)
+            return format ? [getFormatOptionLabel(format)] : []
+        })
+        if (labels.length > 0) return labels.join(' + ')
+        if (formatMode === 'audio-only') return t('format.mode.audioOnly')
+        if (formatMode === 'video-only') return t('format.mode.videoOnly')
+        return ''
+    }
+
+    const selectFormatMode = (mode: FormatMode) => {
+        setFormatMode(mode)
+        setSelectedFormat(''); setSelectedVideoFormat(''); setSelectedAudioFormat('')
     }
 
     const selectBestQuality = () => {
@@ -150,32 +261,43 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
         }
     }
 
+    const loadPlaylist = async (requestId: number) => {
+        const playlist = await GetPlaylistInfo(requestedUrl)
+        if (requestId !== infoRequestRef.current) return true
+        if (!playlist?.count) return false
+        setVideoInfo(null)
+        setFormatInfo(null)
+        setPlaylistInfo(playlist)
+        setResolvedUrl(requestedUrl)
+        setSelectedItems(new Set(playlist.videos.flatMap((video, index) => video.url && !isUnavailableVideo(video.title) ? [index] : [])))
+        return true
+    }
+
+    const reviewLinks = async (requestId: number) => {
+        const reviews = await ReviewDownloadURLs(url)
+        if (requestId !== infoRequestRef.current) return
+        setLinkReviews(reviews)
+        setSelectedItems(new Set(reviews.flatMap((review, index) => review.status === 'valid' ? [index] : [])))
+    }
+
     const getInfo = async () => {
-        const requestedUrl = url.trim()
-        if (!requestedUrl) return
+        if (!requestedUrl || !linkKind) return
         const requestId = ++infoRequestRef.current
-        const isCollection = youtubeCollectionKind === 'playlist' || youtubeCollectionKind === 'channel'
         resetResolvedMedia()
         setIsGettingInfo(true)
 
-        const loadPlaylist = async () => {
-            const playlist = await GetPlaylistInfo(requestedUrl)
-            if (requestId !== infoRequestRef.current) return true
-            if (!playlist?.count) return false
-            setPlaylistInfo(playlist)
-            setResolvedUrl(requestedUrl)
-            setSelectedPlaylistItems(new Set(playlist.videos.map((_, index) => index)))
-            return true
-        }
-
         try {
-            if (isCollection) {
-                if (!await loadPlaylist()) toast.error(t('playlist.getFail'))
+            if (linkKind === 'batch') {
+                await reviewLinks(requestId)
+                return
+            }
+            if (linkKind === 'collection') {
+                if (!await loadPlaylist(requestId)) toast.error(t('playlist.getFail'))
                 return
             }
             const info = await GetVideoInfo(requestedUrl)
             if (requestId !== infoRequestRef.current) return
-            setVideoInfo(info); setFormatExpanded(true)
+            setVideoInfo(info)
             setResolvedUrl(requestedUrl)
             setIsGettingFormats(true)
             try {
@@ -185,39 +307,50 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
             } finally {
                 if (requestId === infoRequestRef.current) setIsGettingFormats(false)
             }
-        } catch (error: any) {
+        } catch (error) {
             if (requestId !== infoRequestRef.current) return
-            if (isCollection || !shouldTryPlaylistFallback(error)) {
-                toast.error(t('toast.getInfoFail') + (error?.message ? `: ${error.message}` : ''))
+            if (linkKind !== 'single' || !shouldTryPlaylistFallback(error)) {
+                reportFailure(linkKind === 'batch' ? 'batch.reviewFailed' : 'toast.getInfoFail', error)
                 return
             }
             try {
-                if (!await loadPlaylist()) {
-                    toast.error(t('toast.getInfoFail') + (error?.message ? `: ${error.message}` : ''))
-                }
+                if (!await loadPlaylist(requestId)) reportFailure('toast.getInfoFail', error)
             } catch {
-                if (requestId === infoRequestRef.current) {
-                    toast.error(t('toast.getInfoFail') + (error?.message ? `: ${error.message}` : ''))
-                }
+                if (requestId === infoRequestRef.current) reportFailure('toast.getInfoFail', error)
             }
         } finally {
             if (requestId === infoRequestRef.current) setIsGettingInfo(false)
         }
     }
 
+    const openPlaylist = async () => {
+        const requestId = ++infoRequestRef.current
+        setFailure(null)
+        setIsGettingInfo(true)
+        try {
+            if (!await loadPlaylist(requestId)) toast.error(t('playlist.getFail'))
+        } catch (error) {
+            if (requestId === infoRequestRef.current) reportFailure('playlist.getFail', error)
+        } finally {
+            if (requestId === infoRequestRef.current) {
+                setIsGettingInfo(false)
+                setIsGettingFormats(false)
+            }
+        }
+    }
+
     const getFormats = async () => {
-        const requestedUrl = url.trim()
         if (!requestedUrl || requestedUrl !== resolvedUrl) return
         const requestId = infoRequestRef.current
-        setIsGettingFormats(true); setFormatExpanded(true)
+        setFailure(null); setIsGettingFormats(true); setFormatExpanded(true)
         try {
             const info = await GetFormats(requestedUrl)
             if (requestId === infoRequestRef.current) {
                 setFormatInfo(info); setSelectedFormat(''); setSelectedVideoFormat(''); setSelectedAudioFormat('')
             }
-        } catch (error: any) {
+        } catch (error) {
             if (requestId === infoRequestRef.current) {
-                toast.error(t('toast.getFormatsFail') + (error?.message ? `: ${error.message}` : ''))
+                reportFailure('toast.getFormatsFail', error)
             }
         } finally {
             if (requestId === infoRequestRef.current) setIsGettingFormats(false)
@@ -232,13 +365,13 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
         setTaskOverrides(current => ({...current, options: {...current.options, [key]: value}}))
     }
 
-    const buildRequestOptions = (singleItem?: boolean, info = videoInfo) => buildDownloadOptions({
+    const buildRequestOptions = (task: ReturnType<typeof getTask>, info: VideoInfo | null, singleItem?: boolean) => buildDownloadOptions({
         videoInfo: info,
         selectedSubtitleLangs,
         subtitleLangs: task.subtitleLangs.trim() || (taskOverrides.subtitleLangs === undefined ? '' : 'all,-live_chat'),
         options: {
             ...task.options,
-            filenameTemplate: task.filenameTemplate.trim() || defaults.filenameTemplate.trim() || undefined,
+            filenameTemplate: task.filenameTemplate.trim() || task.defaultFilename.trim() || undefined,
             videoContainer: task.videoContainer,
             audioFormat: task.audioFormat,
             singleItem,
@@ -254,62 +387,78 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
         quality: task.quality,
     })
 
-    const scanCollection = async () => {
-        if (!canScanCollection || isScanningCollection || isGettingInfo || isStarting) return
-        const requestId = infoRequestRef.current
-        setIsScanningCollection(true)
-        setIncrementalReview(null)
-        try {
-            const scan = await ScanYouTubeCollection(url.trim())
-            if (requestId === infoRequestRef.current) setIncrementalReview({scan})
-        } catch (error: unknown) {
-            if (requestId === infoRequestRef.current) {
-                toast.error(t('incremental.scanFailed') + (error instanceof Error ? `: ${error.message}` : ''))
-            }
-        } finally {
-            if (requestId === infoRequestRef.current) setIsScanningCollection(false)
-        }
+    const chooseForPicked = (choose: (current: ItemChoice) => ItemChoice) => {
+        setItemChoices(current => {
+            const next = {...current}
+            for (const {index, plan} of pickedItems) next[index] = choose(next[index] ?? {planId: plan?.id ?? ''})
+            return next
+        })
     }
 
-    const queueNewVideos = async () => {
-        if (!incrementalReview || incrementalReview.result || incrementalReview.scan.newVideos.length === 0 || startingRef.current) return
-        if (!outputDir && !hasFixedDir) {
-            toast.error(t('download.noDir'))
+    const setQuality = (quality: string) => {
+        if (isList) chooseForPicked(choice => ({...choice, quality}))
+        else setTaskOption('quality', quality)
+    }
+
+    const choosePlan = (planId: string) => {
+        if (!isList) {
+            applyPlan(planId)
             return
         }
-        const {scan} = incrementalReview
-        const requestId = infoRequestRef.current
-        startingRef.current = true
-        setIsStarting(true)
+        chooseForPicked(() => ({planId}))
+        // A choice for only some of the rows says nothing about the next download.
+        if (pickedItems.length === items.filter(item => item.selectable).length) rememberPlan(planId)
+    }
+
+    const rememberPlan = (planId: string) => {
+        if (planId === profiles.selectedId) return
+        onSaveProfiles(current => ({...current, selectedId: planId}))
+            .catch(error => toastError(t('settings.saveFailed'), error))
+    }
+
+    /** Selects a plan for everything in the input, or for the next link when it is empty. */
+    const applyPlan = (planId: string) => {
+        setChosenPlanId(planId)
+        rememberPlan(planId)
+        setItemChoices({})
+        resetTaskOptions()
+        selectFormatMode('single')
+    }
+
+    const savePlan = async () => {
+        if (!settings) return
+        const plan: DownloadProfile = {
+            ...createDownloadProfile(settings),
+            ...task.options,
+            name: createUniqueName(plans, t('profile.defaultName')),
+            quality: DOWNLOAD_QUALITIES.find(quality => quality === task.quality) ?? 'best',
+            // An empty folder keeps following the app setting.
+            outputDir: hasFixedDir || outputDir === settings.outputDir ? '' : outputDir,
+            filenameTemplate: task.filenameTemplate.trim(),
+            videoContainer: task.videoContainer || createDownloadProfile(settings).videoContainer,
+            audioFormat: task.audioFormat || createDownloadProfile(settings).audioFormat,
+            subtitleLangs: task.subtitleLangs.trim(),
+        }
         try {
-            const result = await QueueNewYouTubeVideos({
-                videos: scan.newVideos, outputDir, quality: task.quality, options: buildRequestOptions(undefined, null),
-            })
-            if (requestId === infoRequestRef.current) {
-                setIncrementalReview({scan, result})
-                if (result.queued > 0) resetTaskOptions()
-            }
-        } catch (error: unknown) {
-            if (requestId === infoRequestRef.current) {
-                toast.error(t('toast.downloadStartFail') + (error instanceof Error ? `: ${error.message}` : ''))
-            }
-        } finally {
-            startingRef.current = false
-            setIsStarting(false)
+            await onSaveProfiles(current => ({...current, items: [...current.items ?? [], plan]}))
+            choosePlan(plan.id)
+            toast.success(t('profile.savedAs', {name: plan.name}))
+        } catch (error) {
+            toastError(t('settings.saveFailed'), error)
         }
     }
 
     const startSingleDownload = async (quick: boolean) => {
-        const requestedUrl = url.trim()
         const requestId = infoRequestRef.current
         if (!requestedUrl || startingRef.current) return
         if (quick && !canQuickDownload) { toast.error(t('download.invalidLink')); return }
         if (!quick && requestedUrl !== resolvedUrl) { toast.error(t('url.getInfo')); return }
-        if (!outputDir && !hasFixedDir) { toast.error(t('download.noDir')); return }
+        if (!hasDirectory) { toast.error(t('download.noDir')); return }
         if (formatMode === 'combine' && !hasSeparateTrackFormats) {
             toast.error(t('format.combineUnavailable')); return
         }
         startingRef.current = true
+        setFailure(null)
         setIsStarting(true)
         try {
             await StartDownload({
@@ -319,58 +468,65 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
                     thumbnail: videoInfo.thumbnail, duration: videoInfo.duration,
                     uploader: videoInfo.uploader, platform: videoInfo.platform,
                 } : undefined,
-                options: buildRequestOptions(quick || undefined),
+                options: buildRequestOptions(task, videoInfo, quick || undefined),
             })
-            if (requestId === infoRequestRef.current) resetTaskOptions()
+            if (requestId === infoRequestRef.current) clearInput()
             toast.success(t('toast.downloadQueued'))
-        } catch (error: any) {
-            toast.error(t('toast.downloadStartFail') + (error?.message ? `: ${error.message}` : ''))
+        } catch (error) {
+            if (requestId === infoRequestRef.current) reportFailure('toast.downloadStartFail', error)
+            else toastError(t('toast.downloadStartFail'), error)
         } finally {
             startingRef.current = false
             setIsStarting(false)
         }
     }
 
-    const downloadAll = async () => {
-        if (!playlistInfo || !outputDir) {
-            if (!outputDir) toast.error(t('download.noDir'))
-            return
-        }
-        if (url.trim() !== resolvedUrl) { toast.error(t('url.getInfo')); return }
-        if (formatMode === 'combine') {
-            if (!hasSeparateTrackFormats) { toast.error(t('format.combineUnavailable')); return }
-            if (!selectedVideoFormat && !selectedAudioFormat) { toast.error(t('toast.selectAnyTrack')); return }
-        }
+    const downloadPicked = async () => {
+        if (startingRef.current || pickedItems.length === 0) return
+        if (!hasDirectory) { toast.error(t('download.noDir')); return }
+        const requestId = infoRequestRef.current
+        startingRef.current = true
+        setFailure(null)
         setIsStarting(true)
+        let queued = 0
+        let failed = 0
         try {
-            const downloadQuality = resolveQuality()
-            let startedCount = 0
-            for (let index = 0; index < playlistInfo.videos.length; index++) {
-                if (!selectedPlaylistItems.has(index)) continue
-                const video = playlistInfo.videos[index]
-                if (!video.url) continue
-                await StartDownload({
-                    url: video.url, outputDir, quality: downloadQuality,
-                    videoInfo: {
-                        url: video.url, id: video.id, title: video.title,
-                        thumbnail: video.thumbnail, duration: video.duration,
-                        uploader: video.uploader, platform: video.platform,
-                    },
-                    options: buildRequestOptions(),
-                })
-                startedCount++
+            for (const item of pickedItems) {
+                const itemTask = getTask(item.plan, item.quality)
+                try {
+                    await StartDownload({
+                        url: item.url, outputDir: getOutputDir(itemTask), quality: item.quality,
+                        videoInfo: item.video && {
+                            url: item.video.url, id: item.video.id, title: item.video.title,
+                            thumbnail: item.video.thumbnail, duration: item.video.duration,
+                            uploader: item.video.uploader, platform: item.video.platform,
+                        },
+                        options: buildRequestOptions(itemTask, null),
+                    })
+                    queued++
+                    if (requestId === infoRequestRef.current) {
+                        setItemResults(current => ({...current, [item.index]: {status: 'queued', error: ''}}))
+                        setSelectedItems(current => new Set([...current].filter(index => index !== item.index)))
+                    }
+                } catch (error) {
+                    failed++
+                    if (requestId === infoRequestRef.current) {
+                        setItemResults(current => ({...current, [item.index]: {status: 'error', error: getErrorMessage(error)}}))
+                    }
+                    // Videos of one playlist fail for the same reason, such as a full queue. Keep the rest ticked.
+                    if (playlistInfo) {
+                        if (requestId === infoRequestRef.current) reportFailure('toast.downloadStartFail', error)
+                        else toastError(t('toast.downloadStartFail'), error)
+                        break
+                    }
+                }
             }
-            if (startedCount > 0) toast.success(t('toast.downloadQueuedCount', {count: String(startedCount)}))
-        } catch (error: any) {
-            toast.error(t('toast.downloadStartFail') + (error?.message ? `: ${error.message}` : ''))
         } finally {
+            startingRef.current = false
             setIsStarting(false)
         }
-    }
-
-    const selectFolder = async () => {
-        const directory = await SelectFolder()
-        if (directory) setTaskOption('outputDir', directory)
+        if (queued > 0) toast.success(t('toast.downloadQueuedCount', {count: queued}))
+        if (failed === 0 && requestId === infoRequestRef.current) clearInput()
     }
 
     const resetTaskOptions = () => {
@@ -379,26 +535,28 @@ export function useMediaDownload({settings, profile, hasFixedDir}: MediaDownload
     }
 
     return {
-        url, handleURLChange, clearCurrentInput,
+        url, linkKind, handleURLChange, clearInput,
+        failure, dismissFailure: () => setFailure(null),
         videoInfo, playlistInfo, formatInfo,
-        formatMode, setFormatMode,
+        isList, items, pickedItems, setSelectedItems,
+        formatMode, selectFormatMode,
         selectedFormat, setSelectedFormat,
         selectedVideoFormat, setSelectedVideoFormat,
         selectedAudioFormat, setSelectedAudioFormat,
         isGettingFormats, formatExpanded, setFormatExpanded,
-        selectedPlaylistItems, setSelectedPlaylistItems,
-        isGettingInfo, isStarting,
-        canScanCollection, isScanningCollection, incrementalReview, scanCollection, queueNewVideos,
-        task, outputDir, setTaskOption, setDownloadOption,
-        canQuickDownload, resolveQuality, resetTaskOptions, buildRequestOptions,
+        isGettingInfo, isStarting, hasPlaylistToOpen, openPlaylist,
+        plans, activePlan, hasMixedPlans, choosePlan, applyPlan, savePlan,
+        task, outputDir, hasDirectory, setQuality, setTaskOption, setDownloadOption,
+        canQuickDownload, resolveQuality, resetTaskOptions,
         hasTaskOverrides: Object.keys(taskOverrides).length > 0 || selectedSubtitleLangs.size > 0,
         selectedSubtitleLangs, setSelectedSubtitleLangs,
         subtitleSearch, setSubtitleSearch,
-        videoOnlyFormats, audioOnlyFormats, combineVideoFormats, combineAudioFormats,
-        collectionKind, hasSeparateTrackFormats, hasCustomFormatSelection,
+        combineVideoFormats, combineAudioFormats, hasSeparateTrackFormats,
+        customFormatLabel: getCustomFormatLabel(),
         hasAvailableSubtitles, isWechatChannelsVideo,
         getFormatOptionLabel, selectBestQuality, getInfo, getFormats,
-        download: () => startSingleDownload(false), quickDownload: () => startSingleDownload(true), downloadAll, selectFolder,
+        download: () => isList ? downloadPicked() : startSingleDownload(false),
+        quickDownload: () => startSingleDownload(true),
     }
 }
 
