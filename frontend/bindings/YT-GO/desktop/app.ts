@@ -41,6 +41,10 @@ export function ClearCompleted(): $CancellablePromise<void> {
     return $Call.ByID(3849182713);
 }
 
+export function ClearLogs(): $CancellablePromise<void> {
+    return $Call.ByID(4074342451);
+}
+
 export function GetAboutInfo(): $CancellablePromise<$models.AboutInfo> {
     return $Call.ByID(657097338);
 }
@@ -79,6 +83,10 @@ export function GetFormats(url: string): $CancellablePromise<$models.FormatInfo>
 
 export function GetLang(): $CancellablePromise<string> {
     return $Call.ByID(3542848817);
+}
+
+export function GetLogs(): $CancellablePromise<$models.LogHistory> {
+    return $Call.ByID(3803112514);
 }
 
 export function GetPlaylistInfo(url: string): $CancellablePromise<$models.PlaylistInfo> {

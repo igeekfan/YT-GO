@@ -145,6 +145,17 @@ export interface IncrementalPlaylistScan {
     "unavailable": number;
 }
 
+export interface LogHistory {
+    "console": LogLine[] | null;
+    "tasks": { [_ in string]?: LogLine[] | null } | null;
+}
+
+export interface LogLine {
+    "taskId": string;
+    "time": string;
+    "line": string;
+}
+
 export interface PlaylistInfo {
     "url": string;
     "kind": string;

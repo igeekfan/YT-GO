@@ -167,6 +167,7 @@ const esES: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': 'No se pudo obtener la información del vídeo',
     'toast.downloadStartFail': 'No se pudo iniciar la descarga',
+    'toast.clearLogsFail': 'No se pudo vaciar el registro',
     'toast.downloadQueued': 'Descarga añadida. Sigue el progreso en Tareas.',
     'toast.downloadQueuedCount': 'Descargas añadidas: {count}. Sigue el progreso en Tareas.',
     'toast.downloadRetryFail': 'Reintentos fallidos ({count})',

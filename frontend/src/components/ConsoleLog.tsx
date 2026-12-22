@@ -33,7 +33,7 @@ function ConsoleLine({entry, showTask, stacked}: {entry: ConsoleLogEntry; showTa
     const source = [showTask && entry.taskId && `#${entry.taskId.slice(0, 4)}`, entry.source].filter(Boolean).join(' ')
 
     return (
-        <div className={cn('flex flex-wrap gap-x-3 border-l-2 py-0.5 pl-2.5 pr-3', !stacked && 'sm:grid sm:grid-cols-[3.75rem_8rem_minmax(0,1fr)]', style.row)}>
+        <div className={cn('flex flex-wrap gap-x-3 border-l-2 py-0.5 pl-2.5 pr-3', !stacked && 'sm:grid sm:grid-cols-[5.25rem_8rem_minmax(0,1fr)]', style.row)}>
             <span className="tabular-nums text-muted-foreground">{entry.time}</span>
             <span className={cn('truncate', style.source)} title={source}>{source}</span>
             <div className={cn('min-w-0', stacked ? 'basis-full' : 'max-sm:basis-full')}>

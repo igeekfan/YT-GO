@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {backendMode, GetDownloads} from '../lib/backend'
+import {backendMode, ClearLogs, GetDownloads, GetLogs} from '../lib/backend'
 import {EventsOn, EventsOnConnectionOpen} from '../lib/runtime'
 import {AuthStatus} from '../lib/auth'
-import {appendLogEntry, createLogEntry, type ConsoleLogEntry} from '../lib/consoleLog'
+import {appendLogEntry, createLogEntry, restoreLogEntries, type ConsoleLogEntry} from '../lib/consoleLog'
+import {toastError} from '../lib/errorMessage'
 import {DownloadTask} from '../types'
 import {useI18n} from '../i18n/context'
 
@@ -116,6 +117,26 @@ export function useDownloadFeed(authStatus: AuthStatus, sendNotification: (title
 
     useEffect(() => {
         if (authStatus !== 'ready') return
+        let current = true
+        // The saved lines already include the ones logged since the start of the app.
+        const restoreLogs = () => {
+            GetLogs().then(history => {
+                if (!current) return
+                setConsoleLogs(restoreLogEntries(history.console, true))
+                setTaskLogs(Object.fromEntries(Object.entries(history.tasks ?? {}).map(([id, lines]) => [id, restoreLogEntries(lines)])))
+            }).catch(error => console.warn('Could not load the saved logs', error))
+        }
+        restoreLogs()
+        // A web page misses the lines that are written while it is disconnected.
+        const stop = backendMode === 'web' ? EventsOnConnectionOpen(restoreLogs) : undefined
+        return () => {
+            current = false
+            stop?.()
+        }
+    }, [authStatus])
+
+    useEffect(() => {
+        if (authStatus !== 'ready') return
         // Download lines arrive here too, with the task ID in front.
         return EventsOn('app:log', (message: string) => {
             const entry = createLogEntry(message)
@@ -135,7 +156,9 @@ export function useDownloadFeed(authStatus: AuthStatus, sendNotification: (title
         replaceDownloads(downloadsRef.current.filter(task => !ids.has(task.id)))
         setTaskLogs(current => Object.fromEntries(Object.entries(current).filter(([id]) => !ids.has(id))))
     }, [replaceDownloads])
-    const clearConsole = useCallback(() => setConsoleLogs([]), [])
+    const clearConsole = useCallback(() => {
+        ClearLogs().then(() => setConsoleLogs([])).catch(error => toastError(t('toast.clearLogsFail'), error))
+    }, [t])
 
     return {downloads, removeDownloads, consoleLogs, taskLogs, clearConsole}
 }

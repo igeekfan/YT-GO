@@ -363,6 +363,7 @@ func (s *Service) shutdown() {
 	if started {
 		s.workerWG.Wait()
 	}
+	s.closeLogs(started)
 	s.closePersistenceWriter()
 
 	err := errors.Join(terminationErrors...)

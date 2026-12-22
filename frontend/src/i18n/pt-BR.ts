@@ -167,6 +167,7 @@ const ptBR: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': 'Não foi possível obter as informações do vídeo',
     'toast.downloadStartFail': 'Não foi possível iniciar o download',
+    'toast.clearLogsFail': 'Não foi possível limpar o registro',
     'toast.downloadQueued': 'Download adicionado. Acompanhe em Tarefas.',
     'toast.downloadQueuedCount': 'Downloads adicionados: {count}. Acompanhe em Tarefas.',
     'toast.downloadRetryFail': 'Novas tentativas com falha ({count})',

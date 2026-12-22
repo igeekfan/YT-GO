@@ -167,6 +167,7 @@ const jaJP: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': '動画の情報を取得できませんでした',
     'toast.downloadStartFail': 'ダウンロードを開始できませんでした',
+    'toast.clearLogsFail': 'ログを消去できませんでした',
     'toast.downloadQueued': 'ダウンロードを追加しました。進行状況は「タスク」で確認できます。',
     'toast.downloadQueuedCount': '{count} 件のダウンロードを追加しました。進行状況は「タスク」で確認できます。',
     'toast.downloadRetryFail': '再試行の失敗 ({count})',

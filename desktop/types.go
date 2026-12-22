@@ -94,6 +94,17 @@ type DownloadTask struct {
 
 type DownloadURLReview core.DownloadURLReview
 
+type LogLine struct {
+	TaskID string `json:"taskId"`
+	Time   string `json:"time"`
+	Line   string `json:"line"`
+}
+
+type LogHistory struct {
+	Console []LogLine            `json:"console"`
+	Tasks   map[string][]LogLine `json:"tasks"`
+}
+
 type PlaylistInfo struct {
 	URL      string      `json:"url"`
 	Kind     string      `json:"kind"`

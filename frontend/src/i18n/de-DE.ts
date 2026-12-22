@@ -167,6 +167,7 @@ const deDE: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': 'Videoinfos konnten nicht abgerufen werden',
     'toast.downloadStartFail': 'Download konnte nicht gestartet werden',
+    'toast.clearLogsFail': 'Das Protokoll konnte nicht geleert werden',
     'toast.downloadQueued': 'Download hinzugefügt. Den Fortschritt siehst du unter „Aufgaben“.',
     'toast.downloadQueuedCount': '{count} Downloads hinzugefügt. Den Fortschritt siehst du unter „Aufgaben“.',
     'toast.downloadRetryFail': 'Fehlgeschlagene Wiederholungen ({count})',

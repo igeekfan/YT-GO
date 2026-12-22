@@ -167,6 +167,7 @@ const enUS: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': 'Failed to get video info',
     'toast.downloadStartFail': 'Failed to start download',
+    'toast.clearLogsFail': 'Could not clear the log',
     'toast.downloadQueued': 'Download added. Follow it under Tasks.',
     'toast.downloadQueuedCount': '{count} downloads added. Follow them under Tasks.',
     'toast.downloadRetryFail': 'Failed retries ({count})',

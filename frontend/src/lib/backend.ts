@@ -383,6 +383,21 @@ export function SetLang(lang: string) {
     )
 }
 
+/** Log lines kept from this and earlier runs. */
+export function GetLogs() {
+    return getDesktop(app => app.GetLogs(), () => apiFetch<DesktopModels.LogHistory>('/api/logs'))
+}
+
+/** Empties the app log, also on disk. Tasks keep their own log until they are removed. */
+export function ClearLogs(): Promise<void> {
+    return getDesktop(
+        app => app.ClearLogs(),
+        async () => {
+            await apiFetch('/api/logs', {method: 'DELETE'})
+        }
+    )
+}
+
 export function ClearCompleted() {
     return getDesktop(
         app => app.ClearCompleted(),

@@ -167,6 +167,7 @@ const ruRU: typeof import('./zh-CN').default = {
 
     'toast.getInfoFail': 'Не удалось получить данные о видео',
     'toast.downloadStartFail': 'Не удалось начать загрузку',
+    'toast.clearLogsFail': 'Не удалось очистить журнал',
     'toast.downloadQueued': 'Загрузка добавлена. Следите за ней в разделе «Задачи».',
     'toast.downloadQueuedCount': 'Добавлено загрузок: {count}. Следите за ними в разделе «Задачи».',
     'toast.downloadRetryFail': 'Не удалось повторить ({count})',

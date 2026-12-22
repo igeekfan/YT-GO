@@ -23,6 +23,7 @@ type Hooks struct {
 
 type Service struct {
 	i18n            *I18n
+	logs            *logStore
 	downloads       map[string]*DownloadTask
 	activeDownloads map[string]*downloadControl
 	mu              sync.RWMutex
@@ -66,6 +67,7 @@ type Service struct {
 func NewService(appVersion string) *Service {
 	s := &Service{
 		i18n:            NewI18n(),
+		logs:            newLogStore(),
 		downloads:       make(map[string]*DownloadTask),
 		activeDownloads: make(map[string]*downloadControl),
 		targets:         make(map[string]chan struct{}),
@@ -116,6 +118,10 @@ func (s *Service) Startup() error {
 		s.discardDatabase()
 		return err
 	}
+	if err := s.restoreLogs(db); err != nil {
+		s.discardDatabase()
+		return err
+	}
 	maxConcurrent := settings.MaxConcurrent
 	if maxConcurrent < 1 {
 		maxConcurrent = 3
@@ -147,6 +153,7 @@ func (s *Service) database() *gorm.DB {
 
 func (s *Service) emitLog(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
+	s.logs.add("", msg, s.flushLogs)
 	s.hookMu.RLock()
 	hook := s.hooks.AppLog
 	s.hookMu.RUnlock()
@@ -178,6 +185,7 @@ func (s *Service) emitDownloadRemove(taskID string) {
 }
 
 func (s *Service) emitDownloadLog(taskID string, line string) {
+	s.logs.add(taskID, line, s.flushLogs)
 	s.hookMu.RLock()
 	downloadHook := s.hooks.DownloadLog
 	appHook := s.hooks.AppLog

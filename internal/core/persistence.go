@@ -22,6 +22,7 @@ const (
 	persistenceDeleteTasks
 	persistenceSaveSettings
 	persistenceDeleteSettings
+	persistenceSaveLogs
 	persistenceBarrier
 )
 
@@ -31,6 +32,7 @@ type persistenceOperation struct {
 	ids             []string
 	settings        Settings
 	youtubeVideoIDs []string
+	logs            logChanges
 	done            chan error
 }
 
@@ -85,6 +87,8 @@ func (s *Service) applyPersistenceOperation(operation persistenceOperation) erro
 			return nil
 		}
 		return db.Delete(&DownloadRecord{}, operation.ids).Error
+	case persistenceSaveLogs:
+		return operation.logs.save(db)
 	case persistenceSaveSettings:
 		return persistSettingValues(db, operation.settings)
 	case persistenceDeleteSettings:
@@ -158,6 +162,7 @@ func (s *Service) enqueueTaskDeleteLocked(ids []string) {
 	if len(ids) == 0 {
 		return
 	}
+	s.logs.removeTasks(ids, s.flushLogs)
 	snapshot := append([]string(nil), ids...)
 	if err := s.submitPersistence(persistenceOperation{kind: persistenceDeleteTasks, ids: snapshot}); err != nil {
 		s.recordPersistenceError(err)

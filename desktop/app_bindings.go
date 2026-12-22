@@ -1,8 +1,11 @@
 package desktop
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
 
-import "YT-GO/internal/core"
+	"YT-GO/internal/core"
+)
 
 func toCoreSettings(in Settings) core.Settings {
 	return core.Settings(in)
@@ -90,6 +93,21 @@ func fromCoreDownloadTasks(in []*core.DownloadTask) []*DownloadTask {
 		out = append(out, &copy)
 	}
 	return out
+}
+
+func fromCoreLogHistory(in core.LogHistory) LogHistory {
+	convert := func(lines []core.LogLine) []LogLine {
+		out := make([]LogLine, len(lines))
+		for i, line := range lines {
+			out[i] = LogLine{TaskID: line.TaskID, Time: line.Time.Format(time.RFC3339), Line: line.Line}
+		}
+		return out
+	}
+	history := LogHistory{Console: convert(in.Console), Tasks: make(map[string][]LogLine, len(in.Tasks))}
+	for id, lines := range in.Tasks {
+		history.Tasks[id] = convert(lines)
+	}
+	return history
 }
 
 func fromCoreDiagnosticInfo(in core.DiagnosticInfo) DiagnosticInfo { return DiagnosticInfo(in) }
@@ -210,7 +228,10 @@ func (a *App) RetryDownloadWith(taskID string, req DownloadRequest) (string, err
 func (a *App) CancelDownload(taskID string) error { return a.service.CancelDownload(taskID) }
 func (a *App) RemoveDownload(taskID string) error { return a.service.RemoveDownload(taskID) }
 func (a *App) GetDownloads() []*DownloadTask      { return fromCoreDownloadTasks(a.service.GetDownloads()) }
-func (a *App) ClearCompleted()                    { a.service.ClearCompleted() }
+func (a *App) GetLogs() LogHistory                { return fromCoreLogHistory(a.service.GetLogs()) }
+func (a *App) ClearLogs() error                   { return a.service.ClearLogs() }
+
+func (a *App) ClearCompleted() { a.service.ClearCompleted() }
 func (a *App) GetDiagnosticInfo() DiagnosticInfo {
 	return fromCoreDiagnosticInfo(a.service.GetDiagnosticInfo())
 }

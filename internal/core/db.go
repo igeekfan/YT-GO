@@ -55,7 +55,7 @@ func openDB() (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&DownloadRecord{}, &SettingValueRecord{}, &SettingsMetadata{}); err != nil {
+	if err := db.AutoMigrate(&DownloadRecord{}, &SettingValueRecord{}, &SettingsMetadata{}, &LogRecord{}); err != nil {
 		return nil, err
 	}
 	metadata := SettingsMetadata{ID: 1, SchemaVersion: SettingsSchemaVersion}

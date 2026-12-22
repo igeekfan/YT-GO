@@ -150,6 +150,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/video/playlist", s.handlePlaylist)
 	s.mux.HandleFunc("/api/video/playlist/scan", s.handleIncrementalPlaylistScan)
 	s.mux.HandleFunc("/api/video/playlist/queue", s.handleIncrementalPlaylistQueue)
+	s.mux.HandleFunc("/api/logs", s.handleLogs)
 	s.mux.HandleFunc("/api/downloads", s.handleDownloads)
 	s.mux.HandleFunc("/api/downloads/review", s.handleDownloadReview)
 	s.mux.HandleFunc("/api/downloads/", s.handleDownloadAction)

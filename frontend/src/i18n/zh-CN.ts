@@ -168,6 +168,7 @@ const zhCN = {
 
     'toast.getInfoFail': '获取视频信息失败',
     'toast.downloadStartFail': '启动下载失败',
+    'toast.clearLogsFail': '清空日志失败',
     'toast.downloadQueued': '已添加下载任务，可在“任务”里查看进度',
     'toast.downloadQueuedCount': '已添加 {count} 个下载任务，可在“任务”里查看进度',
     'toast.downloadRetryFail': '{count} 个任务重试失败',

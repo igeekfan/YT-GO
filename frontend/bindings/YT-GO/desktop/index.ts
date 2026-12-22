@@ -22,6 +22,8 @@ export type {
     IncrementalDownloadRequest,
     IncrementalDownloadResult,
     IncrementalPlaylistScan,
+    LogHistory,
+    LogLine,
     PlaylistInfo,
     ReleaseNote,
     ReleaseNotesPage,
