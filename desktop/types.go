@@ -195,6 +195,17 @@ type AboutInfo struct {
 	AuthorEmail   string `json:"authorEmail"`
 }
 
+type ReleaseNote struct {
+	Version     string `json:"version"`
+	PublishedAt string `json:"publishedAt"`
+	Notes       string `json:"notes"`
+}
+
+type ReleaseNotesPage struct {
+	Items   []ReleaseNote `json:"items"`
+	HasMore bool          `json:"hasMore"`
+}
+
 type UpdateInfo struct {
 	HasUpdate      bool   `json:"hasUpdate"`
 	CurrentVersion string `json:"currentVersion"`
@@ -208,6 +219,17 @@ type UpdateInfo struct {
 	AssetSize      int64  `json:"assetSize"`
 	AssetDigest    string `json:"assetDigest"`
 	CanInstall     bool   `json:"canInstall"`
+	RestartsApp    bool   `json:"restartsApp"`
+}
+
+type UpdateState struct {
+	Status          string `json:"status"`
+	Version         string `json:"version"`
+	PreviousVersion string `json:"previousVersion"`
+	Downloaded      int64  `json:"downloaded"`
+	Total           int64  `json:"total"`
+	BytesPerSecond  int64  `json:"bytesPerSecond"`
+	Error           string `json:"error"`
 }
 
 type DepItem struct {

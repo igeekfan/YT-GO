@@ -9,10 +9,16 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"YT-GO/internal/core"
 	"YT-GO/internal/platform"
 )
 
-func (a *App) launchDownloadedUpdate(updatePath string) error {
+// RunUpdateHelper reports whether this process was started as the update helper.
+// Only Windows uses one.
+func RunUpdateHelper() bool { return false }
+
+func (a *App) applyUpdate(update core.DownloadedUpdate) error {
+	updatePath := update.Path
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":

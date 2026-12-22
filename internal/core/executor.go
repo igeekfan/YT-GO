@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -191,11 +192,17 @@ func (s *Service) CheckYtDlp() YtDlpStatus {
 func (s *Service) UpdateYtDlp() (string, error) {
 	ytdlpPath := s.resolveYtDlp()
 	if ytdlpPath == "" {
-		return "", fmt.Errorf("yt-dlp not found")
+		return "", errors.New(s.i18n.T("playlist.ytdlpNotFound"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	result, err := ytdlp.New().SetExecutable(ytdlpPath).Update(ctx)
+	cmd := ytdlp.New().SetExecutable(ytdlpPath)
+	if proxy := s.updateProxy(); strings.EqualFold(proxy, "direct") {
+		cmd.Proxy("")
+	} else if proxy != "" {
+		cmd.Proxy(proxy)
+	}
+	result, err := cmd.Update(ctx)
 	output := ""
 	if result != nil {
 		output = strings.TrimSpace(result.Stdout + "\n" + result.Stderr)
@@ -211,7 +218,7 @@ func (s *Service) UpdateYtDlp() (string, error) {
 func (s *Service) CheckYtDlpVersion() (YtDlpVersionCheck, error) {
 	ytdlpPath := s.resolveYtDlp()
 	if ytdlpPath == "" {
-		return YtDlpVersionCheck{}, fmt.Errorf("yt-dlp not found")
+		return YtDlpVersionCheck{}, errors.New(s.i18n.T("playlist.ytdlpNotFound"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -221,7 +228,10 @@ func (s *Service) CheckYtDlpVersion() (YtDlpVersionCheck, error) {
 	}
 	currentVersion := strings.TrimSpace(result.Stdout)
 
-	httpClient := &http.Client{Timeout: 15 * time.Second}
+	httpClient, err := s.updateHTTPClient(15 * time.Second)
+	if err != nil {
+		return YtDlpVersionCheck{CurrentVersion: currentVersion}, err
+	}
 	resp, err := httpClient.Get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
 	if err != nil {
 		return YtDlpVersionCheck{CurrentVersion: currentVersion}, fmt.Errorf("failed to fetch latest version: %w", err)
@@ -233,6 +243,9 @@ func (s *Service) CheckYtDlpVersion() (YtDlpVersionCheck, error) {
 	}
 	tagName, _ := data["tag_name"].(string)
 	latestVersion := strings.TrimPrefix(tagName, "v")
+	if latestVersion == "" {
+		return YtDlpVersionCheck{CurrentVersion: currentVersion}, fmt.Errorf("failed to fetch latest version: %s", resp.Status)
+	}
 	return YtDlpVersionCheck{
 		CurrentVersion: currentVersion,
 		LatestVersion:  latestVersion,
@@ -242,8 +255,13 @@ func (s *Service) CheckYtDlpVersion() (YtDlpVersionCheck, error) {
 
 // InstallYtDlp downloads yt-dlp if not already installed.
 func (s *Service) InstallYtDlp() (string, error) {
+	client, err := s.updateHTTPClient(0)
+	if err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
+	ctx = withDefaultTransportProxy(ctx, client.Transport.(*http.Transport).Proxy)
 	resolved, err := ytdlp.Install(ctx, &ytdlp.InstallOptions{
 		DisableDownload:      false,
 		DisableSystem:        false,

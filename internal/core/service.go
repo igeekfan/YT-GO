@@ -40,6 +40,7 @@ type Service struct {
 	outboundPolicy  outboundNetworkPolicy
 	restrictedNet   atomic.Bool
 	ffmpeg          ffmpegInstaller
+	update          updateManager
 
 	lifecycleMu    sync.Mutex
 	accepting      bool
@@ -124,6 +125,7 @@ func (s *Service) Startup() error {
 	if dataDir := s.GetDataDir(); dataDir != "" {
 		removeUnusedFFmpegBuilds(filepath.Join(dataDir, "ffmpeg"))
 	}
+	s.finishPreviousUpdate()
 	return nil
 }
 

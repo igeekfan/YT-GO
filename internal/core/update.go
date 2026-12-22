@@ -6,12 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +20,8 @@ const (
 	githubRepo  = "YT-GO"
 
 	githubLatestReleaseURL = "https://api.github.com/repos/igeekfan/YT-GO/releases/latest"
+	githubReleasesURL      = "https://api.github.com/repos/igeekfan/YT-GO/releases"
+	releaseNotesPageSize   = 5
 	maxUpdateDownloadSize  = int64(2 * 1024 * 1024 * 1024)
 )
 
@@ -31,6 +31,8 @@ type githubRelease struct {
 	Body        string               `json:"body"`
 	HTMLURL     string               `json:"html_url"`
 	PublishedAt string               `json:"published_at"`
+	Draft       bool                 `json:"draft"`
+	Prerelease  bool                 `json:"prerelease"`
 	Assets      []githubReleaseAsset `json:"assets"`
 }
 
@@ -84,32 +86,16 @@ func compareVersion(v1, v2 string) int {
 }
 
 func (s *Service) CheckForUpdate() (UpdateInfo, error) {
-	client, err := s.updateHTTPClient(15 * time.Second)
-	if err != nil {
+	return s.checkForUpdate(context.Background())
+}
+
+func (s *Service) checkForUpdate(ctx context.Context) (UpdateInfo, error) {
+	var release githubRelease
+	if err := s.fetchReleases(ctx, githubLatestReleaseURL, 15*time.Second, &release); err != nil {
 		return UpdateInfo{}, err
 	}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, githubLatestReleaseURL, nil)
-	if err != nil {
-		return UpdateInfo{}, fmt.Errorf("failed to create update request: %w", err)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "YT-GO-update-check")
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return UpdateInfo{}, fmt.Errorf("failed to fetch release info: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return UpdateInfo{}, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
-	}
-
-	var release githubRelease
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return UpdateInfo{}, fmt.Errorf("failed to parse response: %w", err)
-	}
-
-	latestVersion := strings.TrimPrefix(strings.TrimSpace(release.TagName), "v")
+	latestVersion := release.version()
 	info := UpdateInfo{
 		HasUpdate:      compareVersion(latestVersion, s.appVersion) > 0,
 		CurrentVersion: s.appVersion,
@@ -123,7 +109,7 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 		return info, nil
 	}
 
-	asset, ok := selectUpdateAsset(runtime.GOOS, runtime.GOARCH, release.Assets)
+	asset, ok := selectUpdateAsset(runtime.GOOS, runtime.GOARCH, usesPortableUpdate(), release.Assets)
 	if !ok {
 		return info, nil
 	}
@@ -131,12 +117,61 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 	info.AssetURL = asset.BrowserDownloadURL
 	info.AssetSize = asset.Size
 	info.AssetDigest = asset.Digest
-	info.CanInstall = isAllowedUpdateURL(asset.BrowserDownloadURL)
+	_, hasDigest := updateDigest(asset.Digest)
+	info.CanInstall = hasDigest && isAllowedUpdateURL(asset.BrowserDownloadURL)
+	info.RestartsApp = runtime.GOOS == "windows"
 	return info, nil
 }
 
-func selectUpdateAsset(goos, goarch string, assets []githubReleaseAsset) (githubReleaseAsset, bool) {
-	suffixes := updateAssetSuffixes(goos, goarch)
+func (r githubRelease) version() string {
+	return strings.TrimPrefix(strings.TrimSpace(r.TagName), "v")
+}
+
+func (s *Service) fetchReleases(ctx context.Context, url string, timeout time.Duration, out any) error {
+	client, err := s.updateHTTPClient(timeout)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create update request: %w", err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "YT-GO-update-check")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to fetch release info: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("failed to parse response: %w", err)
+	}
+	return nil
+}
+
+// GetReleaseNotes returns one page of what changed in the published versions, newest first. Pages start at 1.
+func (s *Service) GetReleaseNotes(page int) (ReleaseNotesPage, error) {
+	var releases []githubRelease
+	pageURL := fmt.Sprintf("%s?per_page=%d&page=%d", githubReleasesURL, releaseNotesPageSize, max(page, 1))
+	if err := s.fetchReleases(context.Background(), pageURL, 15*time.Second, &releases); err != nil {
+		return ReleaseNotesPage{}, err
+	}
+	notes := make([]ReleaseNote, 0, len(releases))
+	for _, release := range releases {
+		if !release.Draft && !release.Prerelease {
+			notes = append(notes, ReleaseNote{Version: release.version(), PublishedAt: release.PublishedAt, Notes: release.Body})
+		}
+	}
+	slices.SortStableFunc(notes, func(a, b ReleaseNote) int { return compareVersion(b.Version, a.Version) })
+	return ReleaseNotesPage{Items: notes, HasMore: len(releases) == releaseNotesPageSize}, nil
+}
+
+func selectUpdateAsset(goos, goarch string, portable bool, assets []githubReleaseAsset) (githubReleaseAsset, bool) {
+	suffixes := updateAssetSuffixes(goos, goarch, portable)
 	for _, suffix := range suffixes {
 		for _, asset := range assets {
 			if strings.HasSuffix(asset.Name, suffix) && asset.BrowserDownloadURL != "" {
@@ -147,16 +182,18 @@ func selectUpdateAsset(goos, goarch string, assets []githubReleaseAsset) (github
 	return githubReleaseAsset{}, false
 }
 
-func updateAssetSuffixes(goos, goarch string) []string {
+func updateAssetSuffixes(goos, goarch string, portable bool) []string {
 	switch goos {
 	case "windows":
 		arch := map[string]string{"amd64": "x64", "arm64": "arm64", "386": "x86"}[goarch]
 		if arch == "" {
 			return nil
 		}
-		// The installer can replace an installed desktop app. A portable ZIP
-		// cannot be applied safely while the running executable is locked.
-		return []string{"_windows_" + arch + ".exe"}
+		installer := "_windows_" + arch + ".exe"
+		if portable {
+			return []string{"_windows_" + arch + ".zip", installer}
+		}
+		return []string{installer}
 	case "darwin":
 		arch := map[string]string{"amd64": "intel", "arm64": "arm64"}[goarch]
 		if arch == "" {
@@ -186,81 +223,6 @@ func isAllowedUpdateURL(rawURL string) bool {
 	default:
 		return false
 	}
-}
-
-func (s *Service) DownloadUpdate() (string, error) {
-	info, err := s.CheckForUpdate()
-	if err != nil {
-		return "", err
-	}
-	if !info.HasUpdate {
-		return "", fmt.Errorf("no update is available")
-	}
-	if !info.CanInstall || info.AssetURL == "" || info.AssetName == "" {
-		return "", fmt.Errorf("no installable update is available for %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-
-	suffix := filepath.Ext(info.AssetName)
-	temporaryFile, err := os.CreateTemp("", "ytgo-update-*"+suffix)
-	if err != nil {
-		return "", fmt.Errorf("failed to create update file: %w", err)
-	}
-	temporaryPath := temporaryFile.Name()
-	removeTemporaryFile := true
-	defer func() {
-		_ = temporaryFile.Close()
-		if removeTemporaryFile {
-			_ = os.Remove(temporaryPath)
-		}
-	}()
-
-	client, err := s.updateHTTPClient(30 * time.Minute)
-	if err != nil {
-		return "", err
-	}
-	client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if !isAllowedUpdateURL(req.URL.String()) {
-			return fmt.Errorf("update redirect points to an untrusted host")
-		}
-		return nil
-	}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, info.AssetURL, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to create update download request: %w", err)
-	}
-	req.Header.Set("Accept", "application/octet-stream")
-	req.Header.Set("User-Agent", "YT-GO-update-downloader")
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("failed to download update: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("update download returned status code: %d", resp.StatusCode)
-	}
-	if resp.ContentLength > maxUpdateDownloadSize {
-		return "", fmt.Errorf("update package is too large")
-	}
-
-	hash := sha256.New()
-	written, err := io.Copy(io.MultiWriter(temporaryFile, hash), io.LimitReader(resp.Body, maxUpdateDownloadSize+1))
-	if err != nil {
-		return "", fmt.Errorf("failed to save update: %w", err)
-	}
-	if written > maxUpdateDownloadSize {
-		return "", fmt.Errorf("update package is too large")
-	}
-	if info.AssetSize > 0 && written != info.AssetSize {
-		return "", fmt.Errorf("downloaded update size does not match release metadata")
-	}
-	if expected, ok := updateDigest(info.AssetDigest); ok && !strings.EqualFold(expected, hex.EncodeToString(hash.Sum(nil))) {
-		return "", fmt.Errorf("downloaded update checksum does not match release metadata")
-	}
-	if err := temporaryFile.Close(); err != nil {
-		return "", fmt.Errorf("failed to close update file: %w", err)
-	}
-	removeTemporaryFile = false
-	return temporaryPath, nil
 }
 
 func updateDigest(digest string) (string, bool) {

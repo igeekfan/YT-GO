@@ -128,6 +128,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/about", s.handleAbout)
 	s.mux.HandleFunc("/api/version", s.handleVersion)
 	s.mux.HandleFunc("/api/update", s.handleUpdate)
+	s.mux.HandleFunc("/api/update/notes", s.handleReleaseNotes)
 	s.mux.HandleFunc("/api/ytdlp/status", s.handleYtDlpStatus)
 	s.mux.HandleFunc("/api/ytdlp/version-check", s.handleYtDlpVersionCheck)
 	s.mux.HandleFunc("/api/ytdlp/update", s.handleYtDlpUpdate)

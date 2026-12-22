@@ -108,7 +108,9 @@ func (a *App) OpenReleasePage() error {
 	return cmd.Start()
 }
 
-func (a *App) downloadAndInstallUpdate() (err error) {
+// installUpdate applies the downloaded update. On Windows the app then closes
+// and starts again as the new version.
+func (a *App) installUpdate() (err error) {
 	if !a.installingUpdate.CompareAndSwap(false, true) {
 		return errors.New(a.updateText("update.in_progress"))
 	}
@@ -118,12 +120,11 @@ func (a *App) downloadAndInstallUpdate() (err error) {
 		}
 	}()
 
-	updatePath, err := a.service.DownloadUpdate()
+	update, err := a.service.DownloadedUpdate()
 	if err != nil {
 		return err
 	}
-	if err := a.launchDownloadedUpdate(updatePath); err != nil {
-		_ = os.Remove(updatePath)
+	if err := a.applyUpdate(update); err != nil {
 		return err
 	}
 	if runtime.GOOS == "windows" {

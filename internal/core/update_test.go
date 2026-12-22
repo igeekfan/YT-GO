@@ -31,7 +31,7 @@ func TestSelectUpdateAssetPrefersInstallablePackage(t *testing.T) {
 		{Name: "YT-GO_1.2.0_x86_64.AppImage", BrowserDownloadURL: "https://github.com/example/linux.AppImage"},
 	}
 
-	asset, ok := selectUpdateAsset("linux", "amd64", assets)
+	asset, ok := selectUpdateAsset("linux", "amd64", false, assets)
 	if !ok {
 		t.Fatal("expected a Linux update asset")
 	}
@@ -40,18 +40,23 @@ func TestSelectUpdateAssetPrefersInstallablePackage(t *testing.T) {
 	}
 }
 
-func TestSelectUpdateAssetPrefersWindowsInstaller(t *testing.T) {
+func TestSelectUpdateAssetMatchesWindowsInstallation(t *testing.T) {
 	assets := []githubReleaseAsset{
 		{Name: "YTGO_Portable_1.2.0_windows_x64.zip", BrowserDownloadURL: "https://github.com/example/portable.zip"},
 		{Name: "YTGO_Setup_1.2.0_windows_x64.exe", BrowserDownloadURL: "https://github.com/example/setup.exe"},
 	}
 
-	asset, ok := selectUpdateAsset("windows", "amd64", assets)
-	if !ok {
-		t.Fatal("expected a Windows update asset")
+	for portable, want := range map[bool]string{
+		false: "YTGO_Setup_1.2.0_windows_x64.exe",
+		true:  "YTGO_Portable_1.2.0_windows_x64.zip",
+	} {
+		asset, ok := selectUpdateAsset("windows", "amd64", portable, assets)
+		if !ok || asset.Name != want {
+			t.Fatalf("portable=%v selected %q, %v, want %q", portable, asset.Name, ok, want)
+		}
 	}
-	if asset.Name != "YTGO_Setup_1.2.0_windows_x64.exe" {
-		t.Fatalf("selected asset %q, want installer", asset.Name)
+	if asset, _ := selectUpdateAsset("windows", "amd64", true, assets[1:]); asset.Name != assets[1].Name {
+		t.Fatalf("selected %q without a portable package, want installer", asset.Name)
 	}
 }
 

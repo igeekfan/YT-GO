@@ -20,6 +20,9 @@ var assets embed.FS
 var icon []byte
 
 func main() {
+	if desktop.RunUpdateHelper() {
+		return
+	}
 	platform.EnableUTF8Console()
 	app := application.New(application.Options{
 		Name: "YT-GO",

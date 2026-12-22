@@ -207,6 +207,17 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 	info, err := a.service.CheckForUpdate()
 	return fromCoreUpdateInfo(info), err
 }
-func (a *App) DownloadAndInstallUpdate() error { return a.downloadAndInstallUpdate() }
-func (a *App) GetDepStatus() DepStatus         { return fromCoreDepStatus(a.service.GetDepStatus()) }
-func (a *App) InstallYtDlp() (string, error)   { return a.service.InstallYtDlp() }
+func (a *App) GetReleaseNotes(page int) (ReleaseNotesPage, error) {
+	result, err := a.service.GetReleaseNotes(page)
+	items := make([]ReleaseNote, len(result.Items))
+	for i, note := range result.Items {
+		items[i] = ReleaseNote(note)
+	}
+	return ReleaseNotesPage{Items: items, HasMore: result.HasMore}, err
+}
+func (a *App) StartUpdateDownload() error    { return a.service.StartUpdateDownload() }
+func (a *App) CancelUpdateDownload()         { a.service.CancelUpdateDownload() }
+func (a *App) GetUpdateState() UpdateState   { return UpdateState(a.service.GetUpdateState()) }
+func (a *App) InstallUpdate() error          { return a.installUpdate() }
+func (a *App) GetDepStatus() DepStatus       { return fromCoreDepStatus(a.service.GetDepStatus()) }
+func (a *App) InstallYtDlp() (string, error) { return a.service.InstallYtDlp() }

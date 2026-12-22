@@ -1,6 +1,10 @@
 package httpapi
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
+	"strconv"
+)
 
 func (s *Server) handleLang(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -56,6 +60,28 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleReleaseNotes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeMethodNotAllowed(w, http.MethodGet)
+		return
+	}
+	page := 1
+	if value := r.URL.Query().Get("page"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, errors.New("page must be a positive number"))
+			return
+		}
+		page = parsed
+	}
+	notes, err := s.service.GetReleaseNotes(page)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, notes)
 }
 
 func (s *Server) handleYtDlpStatus(w http.ResponseWriter, r *http.Request) {
