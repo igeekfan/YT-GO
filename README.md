@@ -2,169 +2,135 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-YT-GO is a cross-platform desktop video downloader powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp). Simply paste a URL, pick a quality, and download — no command line needed.
+YT-GO is a cross-platform video downloader powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link, pick a quality and download, with no command line. It runs as a desktop app on Windows, macOS and Linux, or as a self-hosted web app in Docker.
 
-## Supported Platforms
+## Screenshots
 
-YT-GO inherits **all platforms supported by yt-dlp** (1800+ sites), including:
+| <a href="images/en-US/getinfo.png"><img src="images/en-US/getinfo.png" width="200" alt="Video and quality"/></a> | <a href="images/en-US/start-2.png"><img src="images/en-US/start-2.png" width="200" alt="Playlist"/></a> | <a href="images/en-US/tasks.png"><img src="images/en-US/tasks.png" width="200" alt="Tasks"/></a> | <a href="images/en-US/profiles.png"><img src="images/en-US/profiles.png" width="200" alt="Profiles"/></a> |
+|:---:|:---:|:---:|:---:|
+| Video and quality | Playlist | Tasks | Profiles |
 
-- **Video**: YouTube, TikTok, 抖音 (Douyin), Bilibili, Twitter/X, Instagram, Facebook, Vimeo, Dailymotion, etc.
-- **Music**: Spotify, SoundCloud, Apple Music, YouTube Music, etc.
-- **Live**: Twitch, YouTube Live, etc.
+| <a href="images/en-US/setting-download.png"><img src="images/en-US/setting-download.png" width="200" alt="Download settings"/></a> | <a href="images/en-US/setting-network.png"><img src="images/en-US/setting-network.png" width="200" alt="Sign-in and network"/></a> | <a href="images/en-US/light.png"><img src="images/en-US/light.png" width="200" alt="Light theme"/></a> | <a href="images/en-US/start-1.png"><img src="images/en-US/start-1.png" width="200" alt="Dark theme"/></a> |
+|:---:|:---:|:---:|:---:|
+| Download settings | Sign-in and network | Light theme | Dark theme |
 
 ## Features
 
-- One-click metadata fetch for video, playlist, and channel URLs
-- Preview with title, uploader, duration, platform, and thumbnail
-- **Preset qualities**: Best, 1080p, 720p, 480p, 360p, and audio-only (MP3)
-- Format probing with single or combined video+audio selection
-- Batch download for playlists and channels with item selection
-- Concurrent downloads with configurable parallelism
-- Download history with search, filter, retry, and re-download. Saved unfinished tasks can be retried with their original media options after restarting the app.
-- Real-time progress, speed, ETA tracking
-- Subtitle download with language selection and optional embedding
-- Chapter embedding and SponsorBlock markers
-- Sidecar files: thumbnail and description export
-- Proxy, cookies, custom filename, and container format support
-- Persistent settings: output directory, download options, appearance themes
-- Built-in yt-dlp and FFmpeg detection with one-click update
-- English and Simplified Chinese UI
+**Download**
 
-## Cookie Export (Required for Douyin/TikTok)
+- Single videos, playlists, channels, or several links at once, pasted or imported from a TXT file
+- Preset qualities from 360p to the best available, audio only, or an exact video and audio format
+- MP4, MKV or WebM video, and MP3, M4A, Opus, FLAC or WAV audio
+- Subtitles, chapters, SponsorBlock markers, cover images and descriptions
+- Optional profiles that save a set of options and can apply automatically to a kind of link
 
-1. Install browser extension [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/fcnalolhneacngmkjfgnmalmefjancoh)
-2. Open douyin.com and log in, play any video
-3. Click the extension icon → Export as Netscape format (e.g., `E:\cookies.txt`)
-4. Configure the path in Settings → Network & Auth
+**Tasks**
 
-## Usage
+- Several downloads at the same time, with progress, speed, remaining time and a log for each task
+- Search, filters and actions on several tasks at once
+- Failed tasks can be retried as they were, or with changed settings such as another save folder. Unfinished tasks can be retried after a restart.
 
-1. Paste a video, playlist, or supported URL.
-2. Click **Get Info**.
-3. Choose a quality preset or select a specific format.
-4. Set the output directory.
-5. Click **Download**.
+**App**
 
-## Requirements
+- A 3-step setup guide that also installs yt-dlp, FFmpeg and Deno
+- In-app updates with the changelog of every version since yours
+- Cookies, a download proxy, a separate update proxy and a speed limit
+- Light and dark themes, and 8 languages: English, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, Japanese, German and French
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) must be installed:
+## Supported sites
 
-```bash
-# via pip
-pip install yt-dlp
+YT-GO downloads from the sites that yt-dlp supports, such as YouTube, TikTok, Bilibili, X (Twitter), Instagram, Facebook, Vimeo, Twitch and SoundCloud. See the [full list](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Douyin and WeChat Channels links are handled by YT-GO itself. Content protected by DRM cannot be downloaded.
 
-# Windows
-winget install yt-dlp
+## Install
 
-# macOS
-brew install yt-dlp
-```
+Get the latest version from [Releases](https://github.com/igeekfan/YT-GO/releases).
 
-## Downloads
+| System | File |
+|--------|------|
+| Windows, installer | `YTGO_Setup_{version}_windows_x64.exe` or `..._windows_arm64.exe` |
+| Windows, portable | `YTGO_Portable_{version}_windows_x64.zip` or `..._windows_arm64.zip` |
+| macOS, Apple silicon | `YTGO_{version}_mac_arm64.dmg` |
+| macOS, Intel | `YTGO_{version}_mac_intel.dmg` |
+| Linux x64, AppImage | `YT-GO_{version}_x86_64.AppImage` |
+| Linux x64, DEB | `YT-GO_{version}_linux_amd64.deb`, or `..._linux_amd64_webkit2_41.deb` for systems with WebKitGTK 4.1 |
 
-| Platform | Installer | Portable |
-|----------|-----------|----------|
-| Windows | `YT-GO_Setup_{version}_windows_x64.exe` | `YT-GO_Portable_{version}_windows_x64.zip` |
-| macOS | `YT-GO_{version}_mac_arm64.dmg` / `YT-GO_{version}_mac_intel.dmg` | - |
-| Linux | `YT-GO_{version}_linux_amd64.deb` | `YT-GO_{version}_x86_64.AppImage` |
+To run it on a server, see [Docker deployment](docs/docker.md).
 
-Get the latest release from [Releases](https://github.com/igeekfan/YT-GO/releases).
+### macOS security prompt
 
-### macOS Security Prompt
-
-The macOS DMG is currently not notarized by Apple. If macOS says `YTGO.app` is damaged, cannot be verified, or should be moved to the Trash:
+The DMG is not notarized by Apple. If macOS says that `YTGO.app` is damaged, cannot be verified, or should be moved to the Trash:
 
 1. Drag `YTGO.app` into **Applications**.
 2. Open the DMG again and double-click **Repair**.
 3. Enter your macOS login password when prompted.
 4. Open `YTGO.app` from Applications.
 
-## Dev
+## Usage
 
-Use Go 1.27, Node.js 22.12+ and the Wails 3 CLI. Windows uses WebView2 and macOS builds require the Xcode Command Line Tools. On Linux, install the development libraries in the Build section before compiling the CLI.
+On the first start, the guide asks for a save folder, installs the missing components, and offers sign-in and proxy settings that you can skip. To see it again, open **Settings > About**.
 
-```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-wails3 dev
-```
+1. On the **Download** page, paste one or more links, one per line.
+2. Click **Get Info**, then choose the quality. **More options** holds the folder, file name, subtitles and other choices for this download. For a single video, **Quick Download** skips this step and uses your defaults.
+3. Click **Download** and follow the progress under **Tasks**.
 
-## Build
+If you keep choosing the same options, save them under **Profiles**. Defaults for all downloads are in **Settings > Downloads**.
 
-```bash
-# Desktop app
-wails3 build
+### Components
 
-# Windows NSIS installer or macOS .app bundle
-wails3 package
+YT-GO needs yt-dlp to download, FFmpeg to join video and audio, and Deno 2 or Node.js 20 or later for YouTube. You can check all of them in **Settings > Components**, and install or update yt-dlp, FFmpeg and Deno there. Versions that are already on your `PATH` are used as well. The Docker image includes yt-dlp, FFmpeg and Deno.
 
-# Web server
-npm --prefix frontend ci
-npm --prefix frontend run build
-go build -tags web -o build/bin/yt-go-web .
-```
+### Cookies
 
-Desktop outputs go to `build/bin/`. Use `APP_VERSION` to override `VERSION` when building a release.
+Some content needs the cookies of a signed-in browser, for example when YouTube asks you to confirm that you are not a bot, or when Douyin asks for fresh cookies. WeChat Channels links always need cookies from `yuanbao.tencent.com`.
 
-On Linux, install a C compiler and the GTK development libraries. The default desktop build uses GTK 4 and WebKitGTK 6.0 (`libgtk-4-dev` and `libwebkitgtk-6.0-dev` on Ubuntu). For GTK 3 and WebKitGTK 4.1, install `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`, add `-tags gtk3` to `go install`, and use `wails3 build -tags gtk3`. AppImage packaging on Ubuntu also uses `patchelf` and `dpkg-dev`. Windows packaging requires NSIS (`makensis` on `PATH`).
+1. Install the [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/fcnalolhneacngmkjfgnmalmefjancoh) extension in Chrome.
+2. Sign in to the site you want to download from.
+3. Click the extension icon and export `cookies.txt` for that site.
+4. Choose the file on the **Sign-in & network** page.
 
-## Docker
+Cookies give access to your account, so do not share the file. Export it again when it expires.
 
-The Docker image runs YT-GO in web mode and includes yt-dlp, Deno, and a compact shared FFmpeg/FFprobe distribution. Node.js and the Go toolchain are used only during compilation and are not included in the runtime image.
+### App updates
 
-### Secure deployment
+YT-GO checks GitHub Releases for a new version and shows an **Update** button at the top right. Every download is checked against its SHA-256 before it is opened.
 
-```bash
-cp .env.example .env
-# Edit .env and set a long, random YTGO_AUTH_TOKEN first.
-docker compose up -d --build
-```
-
-Open `http://localhost:8080`. Compose refuses to start without `YTGO_AUTH_TOKEN`. Settings/caches and downloads are persisted in the `ytgo-config` and `ytgo-downloads` named volumes. The container runs as an unprivileged user with all Linux capabilities dropped, a read-only root filesystem, `no-new-privileges`, and configurable CPU, memory, and PID limits.
-
-To expose the service through a TLS reverse proxy, also set its external URL and, only when needed, the exact cross-origin frontend origin:
-
-```dotenv
-YTGO_AUTH_TOKEN=replace-with-a-strong-random-token
-YTGO_EXTERNAL_URL=https://yt.example.com
-```
-
-Optional Compose variables:
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `YTGO_BIND_ADDRESS` | Host address used by the published Compose port | `127.0.0.1` |
-| `YTGO_PORT` | Host port | `8080` |
-| `YTGO_VERSION` | Image/app version used for a local build | `0.0.0` |
-| `YTGO_AUTH_TOKEN` | Web login token; required by Compose | none |
-| `YTGO_EXTERNAL_URL` | Public base URL for download links | empty |
-| `YTGO_CORS_ORIGIN` | Allowed cross-origin frontend URL | empty |
-| `YTGO_CPU_LIMIT` | Container CPU limit | `2.0` |
-| `YTGO_MEMORY_LIMIT` | Container memory limit | `2g` |
-| `YTGO_PIDS_LIMIT` | Container PID limit | `256` |
-| `TZ` | Container timezone | `Asia/Shanghai` |
-| `NODE_IMAGE` | Frontend builder base image | `docker.m.daocloud.io/library/node:22-alpine` |
-| `GO_IMAGE` | Backend builder base image | `docker.m.daocloud.io/library/golang:1.25-alpine` |
-| `RUNTIME_IMAGE` | Runtime base image | `docker.m.daocloud.io/library/debian:bookworm-slim` |
-
-Compose defaults to a Docker Hub mirror for reliable builds in mainland China. Set the three image variables in `.env` to use another registry; direct Dockerfile and CI builds still default to the official images. The published image supports `linux/amd64` and `linux/arm64`.
-
-Compose publishes the port on host loopback by default. Set `YTGO_BIND_ADDRESS=0.0.0.0` only when direct network access is intentional and protect it with TLS at a reverse proxy. For a bare web build, the default listener is `127.0.0.1:8080` and the default web download root is `~/Downloads`. Use `YTGO_WEB_DOWNLOAD_ROOT` to choose another root. A non-loopback `YTGO_WEB_ADDR` is rejected unless `YTGO_AUTH_TOKEN` is set. Every API-selected output directory must remain under the configured root, and filename templates cannot contain paths.
-
-The API rejects initial URLs that resolve to loopback, private, link-local, reserved, or common metadata endpoints. yt-dlp is a separate process and performs its own DNS lookups and redirects, so application validation cannot prevent later DNS rebinding or redirects by itself. Public deployments must also enforce outbound firewall/container egress rules that deny private, link-local, and cloud metadata networks while allowing normal public video sites. Rebuild the image to update bundled yt-dlp/Deno/FFmpeg; the hardened non-root container intentionally cannot replace system binaries in place.
+- **Windows**: the app installs the update and restarts. The installed version may ask for administrator approval.
+- **macOS and Linux**: the app opens the downloaded package, and you finish the installation.
+- **Docker**: pull or build a new image.
 
 ## Troubleshooting
 
-- **Missing formats**: Ensure Deno 2 or later is installed for JS runtime support. Deno is already included in the Docker image.
-- **yt-dlp missing**: Place it in the app directory or click Re-check in Tools.
+- **yt-dlp, FFmpeg or Deno is missing**: open **Settings > Components**, install it, then click **Refresh**. Restart the app after installing Deno.
+- **YouTube formats are missing**: update yt-dlp and check that Deno is ready on the same page.
+- **YouTube cannot be reached**: set a proxy on the **Sign-in & network** page.
+- **A download fails**: open the task to read the reason and its log. **Edit settings and retry** lets you change the folder, quality or other options.
+- **yt-dlp is installed but not found**: set the `YTGO_YTDLP_PATH` environment variable to its full path.
 
-## Stack
+## Development
 
-- [Wails v3](https://v3.wails.io) — Go + React desktop
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — video downloading backend
+You need Go 1.27, Node.js 22.12 or later and the Wails 3 CLI. Windows also needs WebView2, macOS needs the Xcode Command Line Tools, and Linux needs the libraries listed below before you install the CLI.
 
-## License
+```bash
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
-MIT
+wails3 dev       # run with hot reload
+wails3 build     # build the desktop app in build/bin/
+wails3 package   # Windows installer, macOS .app or Linux AppImage
+```
+
+The web version serves `frontend/dist` from the folder it is started in:
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+go build -tags web -o build/bin/yt-go-web .
+./build/bin/yt-go-web   # http://127.0.0.1:8080
+```
+
+- **Linux**: install a C compiler, `libgtk-4-dev` and `libwebkitgtk-6.0-dev` (Ubuntu names). To use GTK 3, install `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` instead, and add `-tags gtk3` to both `go install` and `wails3 build`. AppImage packages also need `patchelf` and `dpkg-dev`.
+- **Windows packages**: NSIS must be installed, with `makensis` on `PATH`.
+
+See [AGENTS.md](AGENTS.md) for the architecture and code conventions, and [build/README.md](build/README.md) for packaging and releases. YT-GO is built with [Wails 3](https://v3.wails.io), Go, React and yt-dlp.
 
 ## Disclaimer
 
@@ -196,12 +162,6 @@ This software is provided "AS IS" without warranties. The author is not liable f
 
 **If you do not agree to these terms, stop using this project immediately.**
 
-## Gallery
+## License
 
-| <a href="images/en-US/start-1.png"><img src="images/en-US/start-1.png" width="200"/></a> | <a href="images/en-US/start-2.png"><img src="images/en-US/start-2.png" width="200"/></a> | <a href="images/en-US/getinfo.png"><img src="images/en-US/getinfo.png" width="200"/></a> |
-|:---:|:---:|:---:|
-| Main Interface | Playlist Selection | Get Info |
-
-| <a href="images/en-US/setting-download.png"><img src="images/en-US/setting-download.png" width="200"/></a> | <a href="images/en-US/setting-network.png"><img src="images/en-US/setting-network.png" width="200"/></a> | <a href="images/en-US/light.png"><img src="images/en-US/light.png" width="200"/></a> |
-|:---:|:---:|:---:|
-| Download Settings | Network Settings | Light Theme
+[MIT](LICENSE)

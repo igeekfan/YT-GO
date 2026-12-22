@@ -2,169 +2,135 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-YT-GO 是一款跨平台桌面视频下载工具，基于 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 驱动。粘贴链接、选择画质，一键下载，无需命令行。
+YT-GO 是一款基于 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的跨平台视频下载工具。粘贴链接、选择画质就能下载，不需要命令行。它可以作为桌面应用运行在 Windows、macOS 和 Linux 上，也可以用 Docker 部署成网页版。
 
-## 支持平台
+## 界面截图
 
-YT-GO 继承 **yt-dlp 支持的全部平台**（1800+ 站点），包括：
+| <a href="images/zh-CN/getinfo.png"><img src="images/zh-CN/getinfo.png" width="200" alt="视频与画质"/></a> | <a href="images/zh-CN/start-2.png"><img src="images/zh-CN/start-2.png" width="200" alt="播放列表"/></a> | <a href="images/zh-CN/tasks.png"><img src="images/zh-CN/tasks.png" width="200" alt="任务"/></a> | <a href="images/zh-CN/profiles.png"><img src="images/zh-CN/profiles.png" width="200" alt="方案"/></a> |
+|:---:|:---:|:---:|:---:|
+| 视频与画质 | 播放列表 | 任务 | 方案 |
 
-- **视频**：YouTube、TikTok、抖音、Bilibili、Twitter/X、Instagram、Facebook、Vimeo、Dailymotion 等
-- **音乐**：Spotify、SoundCloud、Apple Music、YouTube Music 等
-- **直播**：Twitch、YouTube Live 等
+| <a href="images/zh-CN/setting-download.png"><img src="images/zh-CN/setting-download.png" width="200" alt="下载设置"/></a> | <a href="images/zh-CN/setting-network.png"><img src="images/zh-CN/setting-network.png" width="200" alt="登录与网络"/></a> | <a href="images/zh-CN/light.png"><img src="images/zh-CN/light.png" width="200" alt="日间主题"/></a> | <a href="images/zh-CN/start-1.png"><img src="images/zh-CN/start-1.png" width="200" alt="夜间主题"/></a> |
+|:---:|:---:|:---:|:---:|
+| 下载设置 | 登录与网络 | 日间主题 | 夜间主题 |
 
 ## 功能特性
 
-- 一键获取视频、播放列表、频道链接的元信息
-- 展示标题、上传者、时长、平台和缩略图
-- **预设画质**：最佳、1080p、720p、480p、360p、仅音频（MP3）
-- 格式探测，支持单格式或视频+音频组合选择
-- 播放列表和频道批量下载，支持条目选择
-- 支持配置并发数同时下载多个任务
-- 下载历史：搜索、筛选、重试、重新下载。已保存的未完成任务在应用重启后可按原下载选项重试。
-- 实时进度、速度、预计剩余时间
-- 字幕下载：语言选择和可选嵌入视频
-- 章节信息写入和 SponsorBlock 标记
-- 附随文件：缩略图和描述导出
-- 代理、Cookies、自定义文件名、容器格式支持
-- 持久化设置：输出目录、下载选项、外观主题
-- 内置 yt-dlp 和 FFmpeg 检测，一键更新
-- 中英文界面
+**下载**
 
-## 使用方式
+- 支持单个视频、播放列表、频道，也可以一次粘贴多个链接或从 TXT 文件导入
+- 预设画质从 360p 到最佳画质，可以只下载音频，也可以手动选择具体的视频和音频格式
+- 视频格式支持 MP4、MKV、WebM，音频格式支持 MP3、M4A、Opus、FLAC、WAV
+- 可以下载字幕、保留章节、标记赞助片段，另存封面图片和视频简介
+- 方案（可选）：把常用选项存成一组，并可按链接类型自动套用
 
-1. 粘贴视频、播放列表或支持的链接。
-2. 点击 **获取信息**。
-3. 选择画质预设或指定格式。
-4. 设置保存目录。
-5. 点击 **下载**。
+**任务**
 
-## Cookie 导出（抖音/TikTok 必需）
+- 多个任务同时下载，显示进度、速度、剩余时间和每个任务的日志
+- 支持搜索、按状态筛选和批量操作
+- 失败的任务可以直接重试，也可以修改保存位置等设置后重新下载；未完成的任务在应用重启后仍可重试
 
-1. 安装浏览器扩展 [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/fcnalolhneacngmkjfgnmalmefjancoh)
-2. 打开 douyin.com 并登录，随意播放一个视频
-3. 点击扩展图标 → 导出为 Netscape 格式（如 `E:\cookies.txt`）
-4. 在设置 → 网络与认证 中配置路径
+**应用**
 
-## 前置要求
+- 三步使用引导，可以一次装好 yt-dlp、FFmpeg 和 Deno
+- 软件内升级，并显示当前版本之后每个版本的更新日志
+- 支持 Cookies、下载代理、单独的更新代理和限速
+- 日间和夜间主题，8 种界面语言：简体中文、英语、西班牙语、巴西葡萄牙语、俄语、日语、德语和法语
 
-需安装 [yt-dlp](https://github.com/yt-dlp/yt-dlp)：
+## 支持的网站
 
-```bash
-# via pip
-pip install yt-dlp
+YT-GO 可以下载 yt-dlp 支持的网站，例如 YouTube、TikTok、Bilibili、X（Twitter）、Instagram、Facebook、Vimeo、Twitch 和 SoundCloud，详见[完整列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。抖音和微信视频号链接由 YT-GO 自行解析。受 DRM 保护的内容无法下载。
 
-# Windows
-winget install yt-dlp
+## 安装
 
-# macOS
-brew install yt-dlp
-```
+从 [Releases](https://github.com/igeekfan/YT-GO/releases) 下载最新版本。
 
-## 下载
+| 系统 | 文件 |
+|------|------|
+| Windows 安装版 | `YTGO_Setup_{version}_windows_x64.exe` 或 `..._windows_arm64.exe` |
+| Windows 便携版 | `YTGO_Portable_{version}_windows_x64.zip` 或 `..._windows_arm64.zip` |
+| macOS（Apple 芯片） | `YTGO_{version}_mac_arm64.dmg` |
+| macOS（Intel） | `YTGO_{version}_mac_intel.dmg` |
+| Linux x64 AppImage | `YT-GO_{version}_x86_64.AppImage` |
+| Linux x64 DEB | `YT-GO_{version}_linux_amd64.deb`；使用 WebKitGTK 4.1 的系统选 `..._linux_amd64_webkit2_41.deb` |
 
-| 平台 | 安装包 | 便携版 |
-|------|--------|--------|
-| Windows | `YT-GO_Setup_{version}_windows_x64.exe` | `YT-GO_Portable_{version}_windows_x64.zip` |
-| macOS | `YT-GO_{version}_mac_arm64.dmg` / `YT-GO_{version}_mac_intel.dmg` | - |
-| Linux | `YT-GO_{version}_linux_amd64.deb` | `YT-GO_{version}_x86_64.AppImage` |
-
-从 [Releases](https://github.com/igeekfan/YT-GO/releases) 获取最新版本。
+需要部署到服务器时，请看 [Docker 部署](docs/docker.zh-CN.md)。
 
 ### macOS 安全提示
 
-当前 macOS DMG 暂未经过 Apple 公证。如果系统提示 `YTGO.app` 已损坏、无法验证，或要求移到废纸篓：
+DMG 未经过 Apple 公证。如果系统提示 `YTGO.app` 已损坏、无法验证，或要求移到废纸篓：
 
 1. 先将 `YTGO.app` 拖到 **Applications（应用程序）**。
 2. 重新打开 DMG，双击 **损坏修复**。
 3. 按提示输入 macOS 开机密码。
 4. 从 Applications 中打开 `YTGO.app`。
 
-## 开发
+## 使用方式
 
-使用 Go 1.27、Node.js 22.12 或更高版本和 Wails 3 CLI。Windows 运行需要 WebView2，macOS 构建需要 Xcode Command Line Tools。Linux 上请先安装构建一节列出的开发库，再编译 CLI。
+首次启动时，使用引导会让你选择保存位置，安装缺少的组件，并可填写登录和代理设置，最后一步可以跳过。之后想再看一遍，请打开 **设置 > 关于**。
 
-```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-wails3 dev
-```
+1. 在 **下载** 页粘贴链接，多个链接每行一个。
+2. 点击 **获取信息**，然后选择画质。**更多选项** 里可以设置这次下载的保存位置、文件名和字幕等。单个视频也可以点 **直接下载**，跳过这一步并使用默认设置。
+3. 点击 **开始下载**，在 **任务** 页查看进度。
 
-## 构建
+如果总在重复选同一组选项，可以在 **方案** 页存成方案。所有下载的默认值在 **设置 > 下载** 里修改。
 
-```bash
-# 桌面应用
-wails3 build
+### 组件
 
-# Windows NSIS 安装包或 macOS .app
-wails3 package
+YT-GO 用 yt-dlp 下载视频，用 FFmpeg 合并视频和音频，解析 YouTube 还需要 Deno 2 或 Node.js 20 及以上版本。它们都可以在 **设置 > 组件** 里查看，yt-dlp、FFmpeg 和 Deno 可以直接安装和更新。已经在系统 `PATH` 里的版本也会被使用。Docker 镜像已内置 yt-dlp、FFmpeg 和 Deno。
 
-# Web 服务器
-npm --prefix frontend ci
-npm --prefix frontend run build
-go build -tags web -o build/bin/yt-go-web .
-```
+### Cookies
 
-桌面构建产物位于 `build/bin/`。发布构建可用 `APP_VERSION` 覆盖 `VERSION` 中的版本号。
+有些内容需要浏览器的登录 Cookies，例如 YouTube 要求确认不是机器人，或抖音要求更新 Cookies 时。微信视频号链接必须使用 `yuanbao.tencent.com` 的 Cookies。
 
-Linux 构建需要 C 编译器和 GTK 开发库。默认使用 GTK 4 和 WebKitGTK 6.0，在 Ubuntu 上对应 `libgtk-4-dev` 和 `libwebkitgtk-6.0-dev`。使用 GTK 3 和 WebKitGTK 4.1 时，安装 `libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`，给 `go install` 加上 `-tags gtk3`，再运行 `wails3 build -tags gtk3`。在 Ubuntu 上打包 AppImage 还需要 `patchelf` 和 `dpkg-dev`。打包 Windows 安装程序需要把 NSIS 的 `makensis` 加入 `PATH`。
+1. 在 Chrome 安装扩展 [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/fcnalolhneacngmkjfgnmalmefjancoh)。
+2. 登录要下载的网站。
+3. 点击扩展图标，导出该网站的 `cookies.txt`。
+4. 在 **登录与网络** 页选择导出的文件。
 
-## Docker
+Cookies 相当于登录状态，请不要把文件发给别人。过期后重新导出一次即可。
 
-Docker 镜像以 Web 模式运行 YT-GO，并已内置 yt-dlp、Deno，以及共用运行库的精简 FFmpeg/FFprobe。Node.js 和 Go 工具链仅用于编译，不会进入最终运行镜像。
+### 软件升级
 
-### 安全部署
+YT-GO 会检查 GitHub Releases 上的新版本，并在右上角显示 **更新** 按钮。下载的文件会先校验 SHA-256，再打开安装。
 
-```bash
-cp .env.example .env
-# 先编辑 .env，为 YTGO_AUTH_TOKEN 填入足够长的随机值。
-docker compose up -d --build
-```
-
-部署完成后访问 `http://localhost:8080`。未设置 `YTGO_AUTH_TOKEN` 时 Compose 会拒绝启动。设置/缓存和下载文件分别持久化在 `ytgo-config`、`ytgo-downloads` 命名卷中。容器使用非特权用户，移除全部 Linux capabilities，根文件系统只读，启用 `no-new-privileges`，并设置可调整的 CPU、内存和 PID 上限。
-
-如果通过 HTTPS 反向代理公开服务，还应设置外部地址；仅在确实使用跨域前端时配置精确的允许来源：
-
-```dotenv
-YTGO_AUTH_TOKEN=请替换为足够强的随机令牌
-YTGO_EXTERNAL_URL=https://yt.example.com
-```
-
-可选的 Compose 变量：
-
-| 变量 | 说明 | 默认值 |
-|------|------|--------|
-| `YTGO_BIND_ADDRESS` | Compose 映射端口使用的宿主机地址 | `127.0.0.1` |
-| `YTGO_PORT` | 映射到宿主机的端口 | `8080` |
-| `YTGO_VERSION` | 本地构建使用的镜像和应用版本 | `0.0.0` |
-| `YTGO_AUTH_TOKEN` | Web 登录令牌，Compose 必填 | 无 |
-| `YTGO_EXTERNAL_URL` | 下载链接使用的外部访问地址 | 空 |
-| `YTGO_CORS_ORIGIN` | 允许跨域访问的前端地址 | 空 |
-| `YTGO_CPU_LIMIT` | 容器 CPU 上限 | `2.0` |
-| `YTGO_MEMORY_LIMIT` | 容器内存上限 | `2g` |
-| `YTGO_PIDS_LIMIT` | 容器 PID 上限 | `256` |
-| `TZ` | 容器时区 | `Asia/Shanghai` |
-| `NODE_IMAGE` | 前端构建基础镜像 | `docker.m.daocloud.io/library/node:22-alpine` |
-| `GO_IMAGE` | 后端构建基础镜像 | `docker.m.daocloud.io/library/golang:1.25-alpine` |
-| `RUNTIME_IMAGE` | 最终运行基础镜像 | `docker.m.daocloud.io/library/debian:bookworm-slim` |
-
-Compose 默认使用 Docker Hub 国内镜像源，以提升中国大陆网络下的构建稳定性。可在 `.env` 中设置以上三个镜像变量切换到其他源；直接构建 Dockerfile 和 CI 仍默认使用官方镜像。发布的 Docker 镜像支持 `linux/amd64` 和 `linux/arm64`。
-
-Compose 默认只在宿主机回环地址发布端口；仅当确实需要网络直连时才设置 `YTGO_BIND_ADDRESS=0.0.0.0`，并在反向代理处启用 TLS。直接运行 Web 二进制时，默认只监听 `127.0.0.1:8080`，Web 下载根默认为 `~/Downloads`；可通过 `YTGO_WEB_DOWNLOAD_ROOT` 指定其他根目录。若 `YTGO_WEB_ADDR` 监听非回环地址但没有设置 `YTGO_AUTH_TOKEN`，服务会拒绝启动。API 指定的输出目录必须位于下载根下，文件名模板也不能包含路径。
-
-API 会拒绝初始解析结果为回环、私网、链路本地、保留地址或常见云元数据端点的 URL。yt-dlp 是独立进程，会自行进行 DNS 查询和重定向，因此仅靠应用校验无法完全阻止后续 DNS rebinding 或跳转。公网部署还必须在宿主机/容器网络层配置出站规则，禁止访问私网、链路本地和云元数据网段，同时放行正常的视频网站公网地址。更新镜像内置的 yt-dlp、Deno 和 FFmpeg 应通过重新构建镜像完成；加固后的非 root 容器不会原地替换系统二进制。
+- **Windows**：应用自动安装更新并重启，安装版可能会请求管理员授权。
+- **macOS 和 Linux**：应用会打开下载好的安装包，由你完成安装。
+- **Docker**：拉取或重新构建镜像。
 
 ## 常见问题
 
-- **格式不全**：确保已安装 Deno 2 或更高版本，以便 yt-dlp 使用 JS 运行时。Docker 镜像已经内置 Deno。
-- **未检测到 yt-dlp**：将其放置在应用目录，或点击工具中的"重新检测"。
+- **缺少 yt-dlp、FFmpeg 或 Deno**：打开 **设置 > 组件** 安装，然后点击 **刷新检测**。安装 Deno 后需要重启应用。
+- **YouTube 格式不全**：在同一页更新 yt-dlp，并确认 Deno 已就绪。
+- **打不开 YouTube**：在 **登录与网络** 页填写下载代理。
+- **下载失败**：打开任务查看原因和日志。点击 **修改设置后重新下载** 可以更换保存位置、画质等选项。
+- **已安装 yt-dlp 但检测不到**：把环境变量 `YTGO_YTDLP_PATH` 设为它的完整路径。
 
-## 技术栈
+## 开发
 
-- [Wails v3](https://v3.wails.io) — Go + React 桌面
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — 视频下载后端
+需要 Go 1.27、Node.js 22.12 或更高版本和 Wails 3 CLI。Windows 还需要 WebView2，macOS 需要 Xcode Command Line Tools，Linux 请先安装下方列出的开发库，再安装 CLI。
 
-## 许可证
+```bash
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
-MIT
+wails3 dev       # 开发模式，支持热更新
+wails3 build     # 构建桌面应用，输出到 build/bin/
+wails3 package   # Windows 安装包、macOS .app 或 Linux AppImage
+```
+
+网页版从启动时所在目录的 `frontend/dist` 读取界面文件：
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+go build -tags web -o build/bin/yt-go-web .
+./build/bin/yt-go-web   # http://127.0.0.1:8080
+```
+
+- **Linux**：安装 C 编译器、`libgtk-4-dev` 和 `libwebkitgtk-6.0-dev`（Ubuntu 包名）。使用 GTK 3 时，改为安装 `libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`，并给 `go install` 和 `wails3 build` 都加上 `-tags gtk3`。打包 AppImage 还需要 `patchelf` 和 `dpkg-dev`。
+- **Windows 安装包**：需要安装 NSIS，并把 `makensis` 加入 `PATH`。
+
+架构和代码约定见 [AGENTS.md](AGENTS.md)，打包和发布见 [build/README.md](build/README.md)。YT-GO 使用 [Wails 3](https://v3.wails.io)、Go、React 和 yt-dlp 构建。
 
 ## 免责声明
 
@@ -196,12 +162,6 @@ MIT
 
 **若您不同意上述任何条款，请立即停止使用并删除本项目。**
 
-## 图片集
+## 许可证
 
-| <a href="images/zh-CN/start-1.png"><img src="images/zh-CN/start-1.png" width="200"/></a> | <a href="images/zh-CN/start-2.png"><img src="images/zh-CN/start-2.png" width="200"/></a> | <a href="images/zh-CN/getinfo.png"><img src="images/zh-CN/getinfo.png" width="200"/></a> |
-|:---:|:---:|:---:|
-| 主界面 | 播放列表选择 | 获取信息 |
-
-| <a href="images/zh-CN/setting-download.png"><img src="images/zh-CN/setting-download.png" width="200"/></a> | <a href="images/zh-CN/setting-network.png"><img src="images/zh-CN/setting-network.png" width="200"/></a> | <a href="images/zh-CN/light.png"><img src="images/zh-CN/light.png" width="200"/></a> |
-|:---:|:---:|:---:|
-| 下载设置 | 网络设置 | 浅色主题
+[MIT](LICENSE)
