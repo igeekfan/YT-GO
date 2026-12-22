@@ -6,7 +6,6 @@ build
 data
 desktop
 images
-raycast
 frontend/dist
 frontend/node_modules
 *.db
