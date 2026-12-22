@@ -147,7 +147,9 @@ Section "uninstall"
     !insertmacro wails.setShellContext
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
-    RMDir /r $INSTDIR
+    # The user may have picked a folder that holds other files, so remove only
+    # what the installer put there.
+    Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
@@ -155,4 +157,8 @@ Section "uninstall"
     !insertmacro wails.unassociateFiles
     !insertmacro wails.unassociateCustomProtocols
     !insertmacro wails.deleteUninstaller
+
+    # Stays when anything else is inside.
+    SetOutPath "$TEMP"
+    RMDir "$INSTDIR"
 SectionEnd
