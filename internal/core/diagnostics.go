@@ -46,7 +46,7 @@ func (s *Service) GetDiagnosticInfo() DiagnosticInfo {
 		info.Error = "yt-dlp not found in PATH or common installation directories"
 	}
 
-	info.FFmpegPath, info.FFmpegVersion, info.FFmpegFound = detectFFmpeg()
+	info.FFmpegPath, info.FFmpegVersion, info.FFmpegFound = s.detectFFmpeg()
 	info.NodeVersion = getNodeVersion()
 	return info
 }
@@ -54,30 +54,11 @@ func (s *Service) GetDiagnosticInfo() DiagnosticInfo {
 func (s *Service) GetDepStatus() DepStatus {
 	var status DepStatus
 
-	// yt-dlp - use go-ytdlp Install with download disabled to resolve from system.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	resolved, err := ytdlp.Install(ctx, &ytdlp.InstallOptions{
-		DisableDownload:      true,
-		DisableSystem:        false,
-		AllowVersionMismatch: true,
-	})
-	if err == nil && resolved.Executable != "" {
-		status.YtDlp = DepItem{Found: true, Version: resolved.Version, Path: resolved.Executable}
-	}
+	// Uses the same lookup as downloads, so both always agree.
+	check := s.CheckYtDlp()
+	status.YtDlp = DepItem{Found: check.Available, Version: check.Version, Path: check.Path}
 
-	// ffmpeg - use go-ytdlp InstallFFmpeg with download disabled.
-	ffResolved, ffErr := ytdlp.InstallFFmpeg(ctx, &ytdlp.InstallFFmpegOptions{
-		DisableDownload: true,
-		DisableSystem:   false,
-	})
-	if ffErr == nil && ffResolved.Executable != "" {
-		status.FFmpeg = DepItem{Found: true, Version: ffResolved.Version, Path: ffResolved.Executable}
-	} else {
-		// Fallback: manual PATH lookup
-		ffPath, ffVersion, ffFound := detectFFmpegFallback()
-		status.FFmpeg = DepItem{Found: ffFound, Version: ffVersion, Path: ffPath}
-	}
+	status.FFmpeg.Path, status.FFmpeg.Version, status.FFmpeg.Found = s.detectFFmpeg()
 
 	denoProbe := probeDenoRuntime(s.i18n)
 	if denoProbe.Found {
@@ -106,20 +87,6 @@ func (s *Service) GetDepStatus() DepStatus {
 	}
 
 	return status
-}
-
-// detectFFmpeg tries go-ytdlp's InstallFFmpeg first, then falls back to manual lookup.
-func detectFFmpeg() (path string, version string, found bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	resolved, err := ytdlp.InstallFFmpeg(ctx, &ytdlp.InstallFFmpegOptions{
-		DisableDownload: true,
-		DisableSystem:   false,
-	})
-	if err == nil && resolved.Executable != "" {
-		return resolved.Executable, resolved.Version, true
-	}
-	return detectFFmpegFallback()
 }
 
 // detectFFmpegFallback does a manual PATH lookup for ffmpeg.

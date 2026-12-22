@@ -87,7 +87,7 @@ func (s *Service) applyMediaCommand(cmd *ytdlp.Command) *ytdlp.Command {
 	if jsRuntime := getPreferredJSRuntime(s.i18n); jsRuntime != "" {
 		cmd.JsRuntimes(jsRuntime)
 	}
-	if ffmpegPath, _, found := detectFFmpeg(); found {
+	if ffmpegPath, _, found := s.detectFFmpeg(); found {
 		applyResolvedFFmpegLocation(cmd, ffmpegPath)
 	}
 	return cmd

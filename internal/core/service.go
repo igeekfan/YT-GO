@@ -39,6 +39,7 @@ type Service struct {
 	ytdlpPath       string // from YTGO_YTDLP_PATH env (explicit yt-dlp path)
 	outboundPolicy  outboundNetworkPolicy
 	restrictedNet   atomic.Bool
+	ffmpeg          ffmpegInstaller
 
 	lifecycleMu    sync.Mutex
 	accepting      bool
@@ -119,6 +120,10 @@ func (s *Service) Startup() error {
 		maxConcurrent = 10
 	}
 	s.limiter.SetLimit(maxConcurrent)
+	// No download runs yet, so replaced FFmpeg builds are no longer in use.
+	if dataDir := s.GetDataDir(); dataDir != "" {
+		removeUnusedFFmpegBuilds(filepath.Join(dataDir, "ffmpeg"))
+	}
 	return nil
 }
 

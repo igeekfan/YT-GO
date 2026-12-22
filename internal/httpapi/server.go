@@ -142,6 +142,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/diagnostics", s.handleDiagnostics)
 	s.mux.HandleFunc("/api/diagnostics/deps", s.handleDeps)
 	s.mux.HandleFunc("/api/diagnostics/deno/update", s.handleDenoUpdate)
+	s.mux.HandleFunc("/api/diagnostics/ffmpeg/version-check", s.handleFFmpegVersionCheck)
+	s.mux.HandleFunc("/api/diagnostics/ffmpeg/install", s.handleFFmpegInstall)
 	s.mux.HandleFunc("/api/video/info", s.handleVideoInfo)
 	s.mux.HandleFunc("/api/video/formats", s.handleFormats)
 	s.mux.HandleFunc("/api/video/playlist", s.handlePlaylist)

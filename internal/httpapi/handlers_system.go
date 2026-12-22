@@ -160,3 +160,32 @@ func (s *Server) handleDenoUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"output": output})
 }
+
+func (s *Server) handleFFmpegVersionCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeMethodNotAllowed(w, http.MethodGet)
+		return
+	}
+	result, err := s.service.CheckFFmpegVersion()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// handleFFmpegInstall starts an installation (POST) or reports its progress (GET).
+func (s *Server) handleFFmpegInstall(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, s.service.GetFFmpegInstallState())
+	case http.MethodPost:
+		if err := s.service.InstallFFmpeg(); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, s.service.GetFFmpegInstallState())
+	default:
+		writeMethodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}

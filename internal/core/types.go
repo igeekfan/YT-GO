@@ -12,6 +12,24 @@ type YtDlpVersionCheck struct {
 	IsLatest       bool   `json:"isLatest"`
 }
 
+type FFmpegVersionCheck struct {
+	CurrentVersion string `json:"currentVersion"`
+	LatestVersion  string `json:"latestVersion"`
+	IsLatest       bool   `json:"isLatest"`
+	IsDevelopment  bool   `json:"isDevelopment"`
+}
+
+// FFmpegInstallState describes the current or last FFmpeg installation. Version
+// is the release being installed; UpToDate means there was nothing to install.
+type FFmpegInstallState struct {
+	Status   string `json:"status"`
+	Stage    string `json:"stage"`
+	Version  string `json:"version"`
+	Percent  int    `json:"percent"`
+	UpToDate bool   `json:"upToDate"`
+	Error    string `json:"error"`
+}
+
 type VideoInfo struct {
 	URL       string         `json:"url"`
 	ID        string         `json:"id"`

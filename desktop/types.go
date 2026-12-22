@@ -16,6 +16,22 @@ type YtDlpVersionCheck struct {
 	IsLatest       bool   `json:"isLatest"`
 }
 
+type FFmpegVersionCheck struct {
+	CurrentVersion string `json:"currentVersion"`
+	LatestVersion  string `json:"latestVersion"`
+	IsLatest       bool   `json:"isLatest"`
+	IsDevelopment  bool   `json:"isDevelopment"`
+}
+
+type FFmpegInstallState struct {
+	Status   string `json:"status"`
+	Stage    string `json:"stage"`
+	Version  string `json:"version"`
+	Percent  int    `json:"percent"`
+	UpToDate bool   `json:"upToDate"`
+	Error    string `json:"error"`
+}
+
 type VideoInfo struct {
 	URL       string         `json:"url"`
 	ID        string         `json:"id"`

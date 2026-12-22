@@ -136,6 +136,14 @@ func (a *App) CheckYtDlpVersion() (YtDlpVersionCheck, error) {
 	return YtDlpVersionCheck(result), err
 }
 func (a *App) UpdateDeno() (string, error) { return a.service.UpdateDeno() }
+func (a *App) CheckFFmpegVersion() (FFmpegVersionCheck, error) {
+	result, err := a.service.CheckFFmpegVersion()
+	return FFmpegVersionCheck(result), err
+}
+func (a *App) InstallFFmpeg() error { return a.service.InstallFFmpeg() }
+func (a *App) GetFFmpegInstallState() FFmpegInstallState {
+	return FFmpegInstallState(a.service.GetFFmpegInstallState())
+}
 func (a *App) GetVideoInfo(url string) (VideoInfo, error) {
 	info, err := a.service.GetVideoInfo(url)
 	return fromCoreVideoInfo(info), err
