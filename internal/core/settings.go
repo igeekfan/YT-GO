@@ -123,9 +123,14 @@ func (s *Service) ResetSettings() error {
 }
 
 func (s *Service) GetDefaultDownloadDir() string {
-	// Priority: YTGO_DOWNLOAD_DIR env > ~/Downloads > ~/
+	// Priority: YTGO_DOWNLOAD_DIR env > the system's Downloads folder > ~/Downloads > ~/
 	if s.downloadDir != "" {
 		return s.downloadDir
+	}
+	if dir := systemDownloadsDir(); dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

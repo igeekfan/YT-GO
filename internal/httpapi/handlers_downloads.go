@@ -113,6 +113,31 @@ func (s *Server) handleDownloadAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]string{"id": id})
+	case "request":
+		// The settings of a finished task: GET reads them, POST downloads again with changed ones.
+		switch r.Method {
+		case http.MethodGet:
+			req, err := s.service.GetDownloadRequest(taskID)
+			if err != nil {
+				writeError(w, http.StatusNotFound, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, req)
+		case http.MethodPost:
+			var req core.DownloadRequest
+			if err := decodeJSON(r, &req); err != nil {
+				writeError(w, http.StatusBadRequest, err)
+				return
+			}
+			id, err := s.service.RetryDownloadWith(taskID, req, s.downloadValidator(r.Context()))
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err)
+				return
+			}
+			writeJSON(w, http.StatusAccepted, map[string]string{"id": id})
+		default:
+			writeMethodNotAllowed(w, http.MethodGet, http.MethodPost)
+		}
 	case "cancel":
 		if r.Method != http.MethodPost {
 			writeMethodNotAllowed(w, http.MethodPost)

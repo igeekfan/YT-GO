@@ -15,8 +15,15 @@ import (
 
 const releasePageURL = "https://github.com/igeekfan/YT-GO/releases"
 
-func (a *App) SelectFolder() string {
+// SelectFolder opens at the current folder, or at the default download folder.
+// Without a start folder Windows opens the program's own folder, which cannot be written to.
+func (a *App) SelectFolder(current string) string {
+	start := current
+	if info, err := os.Stat(start); err != nil || !info.IsDir() {
+		start = a.service.GetDefaultDownloadDir()
+	}
 	dir, err := a.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Directory:            start,
 		Title:                "Select Download Directory",
 		CanChooseDirectories: true,
 		CanCreateDirectories: true,

@@ -101,6 +101,8 @@ type PlaylistInfo struct {
 	Uploader string      `json:"uploader"`
 	Count    int         `json:"count"`
 	Videos   []VideoInfo `json:"videos"`
+
+	DownloadedIDs []string `json:"downloadedIds"`
 }
 
 type YouTubePlaylistVideo struct {

@@ -58,7 +58,7 @@ func TestDownloadProfilesSurviveRestart(t *testing.T) {
 	}
 
 	audio := DownloadProfile{ID: "audio", Name: "Audio archive", Quality: "audio", AudioFormat: "flac", OutputDir: filepath.Join(config, "archive")}
-	video := DownloadProfile{ID: "video", Name: "学习资料", Quality: "720p", VideoContainer: "mkv", FilenameTemplate: "%(id)s.%(ext)s", WriteSubtitles: true, SubtitleLangs: "en,zh-Hans", EmbedSubtitles: true}
+	video := DownloadProfile{ID: "video", Name: "学习资料", Quality: "720p", VideoContainer: "mkv", FilenameTemplate: "%(id)s.%(ext)s", WriteSubtitles: true, SubtitleLangs: "en,zh-Hans", EmbedSubtitles: true, EmbedChapters: new(false), SaveThumbnail: new(true), AutoApply: "collection"}
 	saveProfiles(service, DownloadProfiles{Items: []DownloadProfile{audio, video}, SelectedID: audio.ID})
 	video.Name = "学习资料 720p"
 	want := DownloadProfiles{Items: []DownloadProfile{audio, video}, SelectedID: video.ID}
@@ -101,6 +101,7 @@ func TestInvalidDownloadProfilesAreRejected(t *testing.T) {
 		{"duplicate ID", func(profiles *DownloadProfiles) { profiles.Items = append(profiles.Items, valid) }},
 		{"missing selected profile", func(profiles *DownloadProfiles) { profiles.SelectedID = "missing" }},
 		{"invalid quality", func(profiles *DownloadProfiles) { profiles.Items[0].Quality = "f:22" }},
+		{"unknown automatic selection", func(profiles *DownloadProfiles) { profiles.Items[0].AutoApply = "always" }},
 		{"unsupported container", func(profiles *DownloadProfiles) { profiles.Items[0].VideoContainer = "mov" }},
 		{"unsupported audio format", func(profiles *DownloadProfiles) { profiles.Items[0].AudioFormat = "ogg" }},
 		{"filename path", func(profiles *DownloadProfiles) { profiles.Items[0].FilenameTemplate = "clips/%(title)s.%(ext)s" }},

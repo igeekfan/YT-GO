@@ -48,7 +48,7 @@ func fromCorePlaylistInfo(in core.PlaylistInfo) PlaylistInfo {
 	for _, item := range in.Videos {
 		videos = append(videos, fromCoreVideoInfo(item))
 	}
-	return PlaylistInfo{URL: in.URL, Kind: in.Kind, Title: in.Title, Uploader: in.Uploader, Count: in.Count, Videos: videos}
+	return PlaylistInfo{URL: in.URL, Kind: in.Kind, Title: in.Title, Uploader: in.Uploader, Count: in.Count, Videos: videos, DownloadedIDs: in.DownloadedIDs}
 }
 
 func fromCoreFormatInfo(in core.FormatInfo) FormatInfo {
@@ -192,6 +192,19 @@ func (a *App) ReviewDownloadURLs(input string) []DownloadURLReview {
 
 func (a *App) RetryDownload(taskID string) (string, error) {
 	return a.service.RetryDownload(taskID, nil)
+}
+
+func (a *App) GetDownloadRequest(taskID string) (DownloadRequest, error) {
+	req, err := a.service.GetDownloadRequest(taskID)
+	if err != nil {
+		return DownloadRequest{}, err
+	}
+	options := DownloadOptions(*req.Options)
+	return DownloadRequest{URL: req.URL, OutputDir: req.OutputDir, Quality: req.Quality, Options: &options}, nil
+}
+
+func (a *App) RetryDownloadWith(taskID string, req DownloadRequest) (string, error) {
+	return a.service.RetryDownloadWith(taskID, toCoreDownloadRequest(req), nil)
 }
 
 func (a *App) CancelDownload(taskID string) error { return a.service.CancelDownload(taskID) }

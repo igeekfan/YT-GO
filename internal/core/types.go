@@ -102,6 +102,8 @@ type PlaylistInfo struct {
 	Uploader string      `json:"uploader"`
 	Count    int         `json:"count"`
 	Videos   []VideoInfo `json:"videos"`
+	// DownloadedIDs lists the YouTube videos that were downloaded before or are in the queue.
+	DownloadedIDs []string `json:"downloadedIds"`
 }
 
 type Settings struct {

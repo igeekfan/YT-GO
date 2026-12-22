@@ -307,3 +307,75 @@ func TestReviewDownloadURLsPreservesValidLinesAndMarksDuplicates(t *testing.T) {
 		t.Fatalf("unexpected duplicate keys: %+v", results)
 	}
 }
+
+func TestRetryDownloadWithChangedSettings(t *testing.T) {
+	useLocalDownloadFixture(t)
+	service := openDownloadTestService(t)
+	original := t.TempDir()
+	task := &DownloadTask{
+		ID: "failed", URL: "https://video.example/watch?id=1", Title: "Fixture", Quality: "720p",
+		Status: "error", OutputDir: original, CreatedAt: time.Now().Format(time.RFC3339),
+		mediaOptions: &downloadMediaOptions{
+			FilenameTemplate: "kept.%(ext)s", VideoContainer: "mkv", SaveThumbnail: true,
+			Subtitles: subtitleDownloadConfig{WriteSubtitles: true, WriteManualSubs: true, SubtitleLangs: "fr", ExplicitMode: true},
+		},
+	}
+	service.mu.Lock()
+	service.downloads[task.ID] = task
+	service.mu.Unlock()
+
+	req, err := service.GetDownloadRequest(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.OutputDir != original || req.Quality != "720p" || req.Options.VideoContainer != "mkv" || req.Options.FilenameTemplate != "kept.%(ext)s" {
+		t.Fatalf("request = %+v, options %+v", req, req.Options)
+	}
+
+	resolved := resolveDownloadMediaOptions(service.GetSettings(), req)
+	if resolved != *task.mediaOptions {
+		t.Fatalf("unchanged request resolved to %+v, want %+v", resolved, *task.mediaOptions)
+	}
+
+	req.URL = "https://other.example/video"
+	req.OutputDir = filepath.Join(t.TempDir(), "new")
+	req.Quality = "audio"
+	req.Options.AudioFormat = "opus"
+	id, err := service.RetryDownloadWith(task.ID, req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err := service.GetDownload(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued.URL != task.URL || queued.Title != "Fixture" || queued.OutputDir != req.OutputDir || queued.Quality != "audio" || queued.mediaOptions.AudioFormat != "opus" {
+		t.Fatalf("queued task = %+v, options %+v", queued, queued.mediaOptions)
+	}
+	if kept, err := service.GetDownload(task.ID); err != nil || kept.OutputDir != original {
+		t.Fatalf("original task = %+v, %v", kept, err)
+	}
+}
+
+func TestStartDownloadRejectsUnusableFolder(t *testing.T) {
+	useLocalDownloadFixture(t)
+	service := openDownloadTestService(t)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.StartDownload(DownloadRequest{URL: "https://video.example/a", OutputDir: filepath.Join(file, "sub")}); err == nil {
+		t.Fatal("a folder inside a file was accepted")
+	}
+	if tasks := service.GetDownloads(); len(tasks) != 0 {
+		t.Fatalf("queued %d tasks", len(tasks))
+	}
+
+	dir := t.TempDir()
+	if err := service.checkOutputDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("the check left %v, %v", entries, err)
+	}
+}

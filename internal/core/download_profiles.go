@@ -22,6 +22,13 @@ type DownloadProfile struct {
 	WriteSubtitles   bool   `json:"writeSubtitles"`
 	SubtitleLangs    string `json:"subtitleLangs"`
 	EmbedSubtitles   bool   `json:"embedSubtitles"`
+	// The options below follow the app settings while they are nil.
+	EmbedChapters   *bool `json:"embedChapters,omitempty"`
+	SponsorBlock    *bool `json:"sponsorBlock,omitempty"`
+	SaveThumbnail   *bool `json:"saveThumbnail,omitempty"`
+	SaveDescription *bool `json:"saveDescription,omitempty"`
+	// AutoApply names the kind of link that selects this profile: "single", "collection", "batch" or empty.
+	AutoApply string `json:"autoApply,omitempty"`
 }
 
 // DownloadProfiles stores the list and selection together. An empty selection uses app defaults.
@@ -55,6 +62,11 @@ func validateDownloadProfiles(profiles DownloadProfiles, language string) error 
 		case "best", "1080p", "720p", "480p", "360p", "audio":
 		default:
 			return fmt.Errorf(locale.T("profile.invalid_quality"), name, profile.Quality)
+		}
+		switch profile.AutoApply {
+		case "", "single", "collection", "batch":
+		default:
+			return fmt.Errorf(locale.T("profile.invalid_auto_apply"), name, profile.AutoApply)
 		}
 		if err := validateDownloadFormats(locale, profile.VideoContainer, profile.AudioFormat); err != nil {
 			return fmt.Errorf("%s: %w", name, err)

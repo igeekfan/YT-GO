@@ -2,7 +2,9 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
+	"os"
 	"strings"
 )
 
@@ -145,6 +147,9 @@ func (s *Service) StartDownloadValidated(req DownloadRequest, validate DownloadV
 		req.URL = validatedURL
 		req.OutputDir = validatedDir
 	}
+	if err := s.checkOutputDir(req.OutputDir); err != nil {
+		return "", err
+	}
 	if req.mediaOptions == nil {
 		opts := resolveDownloadMediaOptions(settings, req)
 		req.mediaOptions = &opts
@@ -154,24 +159,118 @@ func (s *Service) StartDownloadValidated(req DownloadRequest, validate DownloadV
 
 // RetryDownload queues a fresh attempt using the original task's saved media options.
 func (s *Service) RetryDownload(taskID string, validate DownloadValidator) (string, error) {
-	task, err := s.GetDownload(taskID)
+	task, rawURL, err := s.finishedTask(taskID)
 	if err != nil {
 		return "", err
 	}
-	if task.Status == "pending" || task.Status == "downloading" {
-		return "", errors.New(s.i18n.T("download.retry_active"))
-	}
-	rawURL := task.URL
-	if task.sourceURL != "" {
-		rawURL = task.sourceURL
-	} else if task.mediaOptions != nil && task.mediaOptions.NeedsSourceCredentials {
-		return "", errors.New(s.i18n.T("download.retry_credentials"))
-	}
-
 	req := DownloadRequest{
 		URL: rawURL, OutputDir: task.OutputDir, Quality: task.Quality,
 		VideoInfo:    &VideoInfo{Title: task.Title, Thumbnail: task.Thumbnail},
 		mediaOptions: task.mediaOptions,
 	}
 	return s.StartDownloadValidated(req, validate)
+}
+
+// RetryDownloadWith queues a fresh attempt with the folder, quality and options of changed.
+// The link always comes from the task.
+func (s *Service) RetryDownloadWith(taskID string, changed DownloadRequest, validate DownloadValidator) (string, error) {
+	task, rawURL, err := s.finishedTask(taskID)
+	if err != nil {
+		return "", err
+	}
+	return s.StartDownloadValidated(DownloadRequest{
+		URL: rawURL, OutputDir: changed.OutputDir, Quality: changed.Quality, Options: changed.Options,
+		VideoInfo: &VideoInfo{Title: task.Title, Thumbnail: task.Thumbnail},
+	}, validate)
+}
+
+// GetDownloadRequest returns the settings a task was queued with, ready to edit.
+func (s *Service) GetDownloadRequest(taskID string) (DownloadRequest, error) {
+	task, err := s.GetDownload(taskID)
+	if err != nil {
+		return DownloadRequest{}, err
+	}
+	req := DownloadRequest{URL: task.URL, OutputDir: task.OutputDir, Quality: task.Quality}
+	if req.Quality == "" {
+		req.Quality = "best"
+	}
+	saved := task.mediaOptions
+	if saved == nil {
+		resolved := resolveDownloadMediaOptions(s.GetSettings(), req)
+		saved = &resolved
+	}
+	req.Options = saved.requestOptions(req.Quality)
+	return req, nil
+}
+
+// requestOptions reverses resolveDownloadMediaOptions. A format that does not apply
+// to the quality stays empty, which means the app setting.
+func (o downloadMediaOptions) requestOptions(quality string) *DownloadOptions {
+	options := &DownloadOptions{
+		FilenameTemplate:  o.FilenameTemplate,
+		SingleItem:        o.SingleItem,
+		SaveDescription:   &o.SaveDescription,
+		SaveThumbnail:     &o.SaveThumbnail,
+		EmbedChapters:     &o.EmbedChapters,
+		SponsorBlock:      &o.SponsorBlock,
+		WriteSubtitles:    &o.Subtitles.WriteSubtitles,
+		WriteManualSubs:   &o.Subtitles.WriteManualSubs,
+		WriteAutoSubs:     &o.Subtitles.WriteAutoSubs,
+		SubtitleLangs:     o.Subtitles.SubtitleLangs,
+		AutoSubtitleLangs: o.Subtitles.AutoSubtitleLangs,
+		EmbedSubtitles:    &o.Subtitles.EmbedSubtitles,
+	}
+	if requiresAudioExtraction(quality) {
+		options.AudioFormat = o.AudioFormat
+		if options.AudioFormat == "" {
+			options.AudioFormat = "default"
+		}
+	} else if o.VideoContainer != "" {
+		options.VideoContainer = o.VideoContainer
+	} else if o.MergeOutputFormat == "" {
+		options.VideoContainer = "auto"
+	}
+	return options
+}
+
+// finishedTask returns a task that is no longer running, and the link to download it from.
+func (s *Service) finishedTask(taskID string) (*DownloadTask, string, error) {
+	task, err := s.GetDownload(taskID)
+	if err != nil {
+		return nil, "", err
+	}
+	if task.Status == "pending" || task.Status == "downloading" {
+		return nil, "", errors.New(s.i18n.T("download.retry_active"))
+	}
+	if task.sourceURL != "" {
+		return task, task.sourceURL, nil
+	}
+	if task.mediaOptions != nil && task.mediaOptions.NeedsSourceCredentials {
+		return nil, "", errors.New(s.i18n.T("download.retry_credentials"))
+	}
+	return task, task.URL, nil
+}
+
+// checkOutputDir creates the folder when needed and makes sure a file can be written there,
+// so a download does not fail only after its data has arrived.
+func (s *Service) checkOutputDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	err := os.MkdirAll(dir, 0o755)
+	if err == nil {
+		var probe *os.File
+		if probe, err = os.CreateTemp(dir, ".ytgo-*.tmp"); err == nil {
+			_ = probe.Close()
+			err = os.Remove(probe.Name())
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	key := "hint.output.unavailable"
+	if errors.Is(err, os.ErrPermission) {
+		key = "hint.output.permission"
+	}
+	return fmt.Errorf(s.i18n.T(key), dir, err)
 }

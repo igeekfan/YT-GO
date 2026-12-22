@@ -61,30 +61,13 @@ func (s *Service) newYouTubeVideosLocked(videos []YouTubePlaylistVideo) ([]YouTu
 	if len(videos) == 0 {
 		return newVideos, nil
 	}
-	db := s.database()
-	if db == nil {
-		return nil, errors.New(s.i18n.T("incremental.ledgerUnavailable"))
+	ids := make([]string, 0, len(videos))
+	for _, video := range videos {
+		ids = append(ids, video.ID)
 	}
-	skip := make(map[string]bool)
-	for batch := range slices.Chunk(videos, youtubeLedgerBatchSize) {
-		ids := make([]string, 0, len(batch))
-		for _, video := range batch {
-			ids = append(ids, video.ID)
-		}
-		var completed []string
-		if err := db.Model(&youtubeDownload{}).Where("video_id IN ?", ids).Pluck("video_id", &completed).Error; err != nil {
-			return nil, fmt.Errorf("%s: %w", s.i18n.T("incremental.ledgerUnavailable"), err)
-		}
-		for _, id := range completed {
-			skip[id] = true
-		}
-	}
-	for taskID := range s.activeDownloads {
-		if task := s.downloads[taskID]; task != nil {
-			if id := youtubeVideoID(task.URL); id != "" {
-				skip[id] = true
-			}
-		}
+	skip, err := s.knownYouTubeVideosLocked(ids)
+	if err != nil {
+		return nil, err
 	}
 	for _, video := range videos {
 		if !skip[video.ID] {
@@ -93,6 +76,61 @@ func (s *Service) newYouTubeVideosLocked(videos []YouTubePlaylistVideo) ([]YouTu
 		}
 	}
 	return newVideos, nil
+}
+
+// knownYouTubeVideosLocked reports which videos were downloaded before or are in the queue.
+func (s *Service) knownYouTubeVideosLocked(ids []string) (map[string]bool, error) {
+	db := s.database()
+	if db == nil {
+		return nil, errors.New(s.i18n.T("incremental.ledgerUnavailable"))
+	}
+	known := make(map[string]bool)
+	for batch := range slices.Chunk(ids, youtubeLedgerBatchSize) {
+		var completed []string
+		if err := db.Model(&youtubeDownload{}).Where("video_id IN ?", batch).Pluck("video_id", &completed).Error; err != nil {
+			return nil, fmt.Errorf("%s: %w", s.i18n.T("incremental.ledgerUnavailable"), err)
+		}
+		for _, id := range completed {
+			known[id] = true
+		}
+	}
+	for taskID := range s.activeDownloads {
+		if task := s.downloads[taskID]; task != nil {
+			if id := youtubeVideoID(task.URL); id != "" {
+				known[id] = true
+			}
+		}
+	}
+	return known, nil
+}
+
+// downloadedVideoIDs returns the IDs of the listed YouTube videos that need no new download.
+func (s *Service) downloadedVideoIDs(videos []VideoInfo) []string {
+	downloaded := []string{}
+	ids := make([]string, 0, len(videos))
+	for _, video := range videos {
+		if id := youtubeVideoID(video.URL); id != "" && id == video.ID {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return downloaded
+	}
+	s.mu.RLock()
+	known, err := s.knownYouTubeVideosLocked(ids)
+	s.mu.RUnlock()
+	if err != nil {
+		// The list is still useful without this hint.
+		s.emitLog("[GetPlaylistInfo] %v", err)
+		return downloaded
+	}
+	for _, id := range ids {
+		if known[id] {
+			delete(known, id)
+			downloaded = append(downloaded, id)
+		}
+	}
+	return downloaded
 }
 
 // QueueNewYouTubeVideos reserves the reviewed items that are still eligible.

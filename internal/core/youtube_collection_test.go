@@ -120,6 +120,10 @@ func TestIncrementalYouTubeCollectionLifecycle(t *testing.T) {
 	waitForIncrementalTask(t, service, noFile, "error")
 	cancelTask := waitForIncrementalTask(t, service, cancelled, "downloading")
 	checkIncrementalScan(t, service, playlistURL, []string{failed, noFile}, 3, 5)
+	manual, err = service.GetPlaylistInfo(playlistURL)
+	if err != nil || !slices.Equal(manual.DownloadedIDs, []string{first, cancelled}) {
+		t.Fatalf("downloaded IDs = %v, err = %v", manual.DownloadedIDs, err)
+	}
 	if err := service.CancelDownload(cancelTask.ID); err != nil {
 		t.Fatal(err)
 	}

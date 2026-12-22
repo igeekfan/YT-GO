@@ -372,6 +372,7 @@ func (s *Service) GetPlaylistInfo(rawInput string) (PlaylistInfo, error) {
 	}
 	appendEntries(raw.Entries)
 	playlistResult.Count = len(playlistResult.Videos)
+	playlistResult.DownloadedIDs = s.downloadedVideoIDs(playlistResult.Videos)
 	return playlistResult, nil
 }
 
