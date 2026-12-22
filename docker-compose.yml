@@ -5,7 +5,7 @@ services:
       args:
         APP_VERSION: ${YTGO_VERSION:-0.0.0}
         NODE_IMAGE: ${NODE_IMAGE:-docker.m.daocloud.io/library/node:22-alpine}
-        GO_IMAGE: ${GO_IMAGE:-docker.m.daocloud.io/library/golang:1.25-alpine}
+        GO_IMAGE: ${GO_IMAGE:-docker.m.daocloud.io/library/golang:1.27-alpine}
         RUNTIME_IMAGE: ${RUNTIME_IMAGE:-docker.m.daocloud.io/library/debian:bookworm-slim}
     image: yt-go:${YTGO_VERSION:-local}
     init: true
