@@ -14,12 +14,13 @@ import (
 type App struct {
 	app              *application.App
 	window           application.Window
+	windowStore      *WindowStore
 	service          *core.Service
 	installingUpdate atomic.Bool
 }
 
-func NewApp(app *application.App, window application.Window, appVersion string) *App {
-	return &App{app: app, window: window, service: core.NewService(appVersion)}
+func NewApp(app *application.App, window application.Window, windowStore *WindowStore, appVersion string) *App {
+	return &App{app: app, window: window, windowStore: windowStore, service: core.NewService(appVersion)}
 }
 
 // ServiceStartup starts the shared service and connects its events to Wails.
@@ -48,6 +49,7 @@ func (a *App) ServiceStartup(_ context.Context, _ application.ServiceOptions) er
 
 // ServiceShutdown stops downloads and flushes persisted state before exit.
 func (a *App) ServiceShutdown() error {
+	a.windowStore.Flush()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	return a.service.Shutdown(ctx)
