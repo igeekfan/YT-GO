@@ -1,12 +1,24 @@
 import {createContext, useContext, useState, useCallback, useEffect, ReactNode} from 'react'
 import zhCN from './zh-CN'
 import enUS from './en-US'
+import esES from './es-ES'
+import ptBR from './pt-BR'
+import ruRU from './ru-RU'
+import jaJP from './ja-JP'
+import deDE from './de-DE'
+import frFR from './fr-FR'
 import {SetLang} from '../lib/backend'
 
 // Every language picker is built from this list.
 export const LANGUAGES = [
     {code: 'zh-CN', label: '中文'},
     {code: 'en-US', label: 'English'},
+    {code: 'es-ES', label: 'Español'},
+    {code: 'pt-BR', label: 'Português (Brasil)'},
+    {code: 'ru-RU', label: 'Русский'},
+    {code: 'ja-JP', label: '日本語'},
+    {code: 'de-DE', label: 'Deutsch'},
+    {code: 'fr-FR', label: 'Français'},
 ] as const
 
 export type Lang = (typeof LANGUAGES)[number]['code']
@@ -14,6 +26,12 @@ export type Lang = (typeof LANGUAGES)[number]['code']
 const translations: Record<Lang, Record<string, string>> = {
     'zh-CN': zhCN,
     'en-US': enUS,
+    'es-ES': esES,
+    'pt-BR': ptBR,
+    'ru-RU': ruRU,
+    'ja-JP': jaJP,
+    'de-DE': deDE,
+    'fr-FR': frFR,
 }
 
 const STORAGE_KEY_LANG = 'YT-GOto-lang'
