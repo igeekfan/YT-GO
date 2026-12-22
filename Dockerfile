@@ -51,11 +51,7 @@ RUN set -eux; \
     else \
         ytdlp_release="download/${YTDLP_VERSION}"; \
     fi; \
-    if [ "${FFMPEG_VERSION}" = "latest" ]; then \
-        ffmpeg_release="latest/download"; \
-    else \
-        ffmpeg_release="download/${FFMPEG_VERSION}"; \
-    fi; \
+    ffmpeg_release="download/${FFMPEG_VERSION}"; \
     curl -fsSL "https://github.com/denoland/deno/releases/${deno_release}/deno-${deno_arch}-unknown-linux-gnu.zip" -o /tmp/deno.zip; \
     unzip /tmp/deno.zip -d /usr/local/bin; \
     curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/${ytdlp_release}/${ytdlp_asset}" -o /usr/local/bin/yt-dlp; \
