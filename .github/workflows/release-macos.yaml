@@ -8,7 +8,7 @@ on:
       tag:
         description: 'Version tag'
         required: true
-        default: '0.0.18'
+        default: '0.0.19'
       use_intel_runner:
         description: 'Build both packages on Intel runners'
         type: boolean
@@ -42,7 +42,7 @@ jobs:
             tag="v${MANUAL_VERSION#v}"
           fi
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a release version such as 0.0.18"
+            echo "Expected a release version such as 0.0.19"
             exit 1
           fi
           echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
