@@ -325,4 +325,15 @@ func TestOriginPolicyAllowsConfiguredOrigin(t *testing.T) {
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "https://ui.example.test" {
 		t.Fatalf("configured allow-origin=%q", recorder.Header().Get("Access-Control-Allow-Origin"))
 	}
+
+	// The app's own page keeps working, and both can change settings.
+	for _, origin := range []string{"http://api.example.test", "https://ui.example.test"} {
+		request := httptest.NewRequest(http.MethodOptions, "http://api.example.test/api/settings", nil)
+		request.Header.Set("Origin", origin)
+		recorder := httptest.NewRecorder()
+		s.Handler().ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusNoContent || !strings.Contains(recorder.Header().Get("Access-Control-Allow-Methods"), http.MethodPatch) {
+			t.Errorf("%s: preflight status=%d methods=%q", origin, recorder.Code, recorder.Header().Get("Access-Control-Allow-Methods"))
+		}
+	}
 }

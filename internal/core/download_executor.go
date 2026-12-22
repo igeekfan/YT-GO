@@ -23,7 +23,11 @@ func (s *Service) buildDownloadCommand(ctx context.Context, req DownloadRequest,
 	builder := s.newYtdlpCommand().SetExecutable(ytdlpPath)
 	builder.SetSeparateProcessGroup(true)
 	builder.SetCancelMaxWait(3 * time.Second)
-	applyFormatArgs(builder, req.Quality)
+	container := options.VideoContainer
+	if container == "" {
+		container = options.MergeOutputFormat
+	}
+	applyFormatArgs(builder, req.Quality, container)
 	builder.IgnoreConfig()
 
 	if runtime.GOOS == "windows" {
@@ -37,6 +41,7 @@ func (s *Service) buildDownloadCommand(ctx context.Context, req DownloadRequest,
 	} else {
 		builder.Print("after_move:[YT-GO-OUTPUT]%(filepath)s")
 	}
+	builder.Print(downloadPlanTemplate)
 	builder.Output(filepath.Join(req.OutputDir, options.FilenameTemplate))
 	builder.NoPlaylist()
 	if options.SingleItem {
@@ -49,12 +54,13 @@ func (s *Service) buildDownloadCommand(ctx context.Context, req DownloadRequest,
 	if settings.Proxy != "" {
 		builder.Proxy(settings.Proxy)
 	}
-	if options.VideoContainer != "" {
-		builder.RecodeVideo(options.VideoContainer)
-	}
-	if options.MergeOutputFormat != "" {
+	if options.MergeOutputFormat == "webm" {
+		// Streams that do not fit into WebM go into MKV instead of failing.
+		builder.MergeOutputFormat("webm/mkv")
+	} else if options.MergeOutputFormat != "" {
 		builder.MergeOutputFormat(options.MergeOutputFormat)
 	}
+	applyContainerArgs(builder, options.VideoContainer)
 	if options.AudioFormat != "" {
 		builder.AudioFormat(options.AudioFormat)
 	}

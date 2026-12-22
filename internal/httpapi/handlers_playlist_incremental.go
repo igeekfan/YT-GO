@@ -21,12 +21,12 @@ func (s *Server) handleIncrementalPlaylistScan(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	validatedURL, err := s.urls.validate(r.Context(), req.URL)
+	validatedURL, err := s.validateURL(r.Context(), req.URL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.urls.validate(r.Context(), "https://www.youtube.com"); err != nil {
+	if _, err := s.validateURL(r.Context(), "https://www.youtube.com"); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -53,7 +53,7 @@ func (s *Server) handleIncrementalPlaylistQueue(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.urls.validate(r.Context(), "https://www.youtube.com"); err != nil {
+	if _, err := s.validateURL(r.Context(), "https://www.youtube.com"); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}

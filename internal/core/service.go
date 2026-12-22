@@ -27,6 +27,8 @@ type Service struct {
 	activeDownloads map[string]*downloadControl
 	mu              sync.RWMutex
 	hookMu          sync.RWMutex
+	targetMu        sync.Mutex
+	targets         map[string]chan struct{} // links being saved to a folder right now
 	wechatCacheMu   sync.Mutex
 	wechatCache     map[string]wechatChannelsCacheEntry
 	dbMu            sync.RWMutex
@@ -66,6 +68,7 @@ func NewService(appVersion string) *Service {
 		i18n:            NewI18n(),
 		downloads:       make(map[string]*DownloadTask),
 		activeDownloads: make(map[string]*downloadControl),
+		targets:         make(map[string]chan struct{}),
 		wechatCache:     make(map[string]wechatChannelsCacheEntry),
 		appVersion:      appVersion,
 		downloadDir:     os.Getenv("YTGO_DOWNLOAD_DIR"),

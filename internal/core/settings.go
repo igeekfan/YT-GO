@@ -61,8 +61,12 @@ func (s *Service) NeedsCookieConfig() bool {
 func (s *Service) SaveSettings(settings Settings) error {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
+	current := s.GetSettings()
 	if settings.DownloadProfiles.Items == nil && settings.DownloadProfiles.SelectedID == "" {
-		settings.DownloadProfiles = s.GetSettings().DownloadProfiles
+		settings.DownloadProfiles = current.DownloadProfiles
+	}
+	if err := validateChangedValues(current, settings); err != nil {
+		return err
 	}
 	_, err := s.applySettingsFromRegistry(settings)
 	return err

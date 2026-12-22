@@ -208,8 +208,8 @@ func TestRetryDownloadPreservesMediaOptionsAfterRestart(t *testing.T) {
 		return restarted.RetryDownload(profile.ID, nil)
 	})
 	assertDownloadCommand(t, command,
-		[]string{"height<=720", "--recode-video mp4", "original-default.%(ext)s"},
-		[]string{"--merge-output-format", "--audio-format", "changed."})
+		[]string{"height<=720", "--merge-output-format mp4", "--remux-video mp4", "original-default.%(ext)s"},
+		[]string{"--recode-video", "--audio-format", "changed."})
 }
 
 func TestRetryDownloadWorksWithPreSnapshotHistory(t *testing.T) {

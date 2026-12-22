@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,7 +52,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.TrimSpace(settings.CookiesFrom) != "" {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("browser cookie import is not available in web mode"))
+			writeError(w, http.StatusBadRequest, errors.New(s.service.Text("web.browser_cookies")))
 			return
 		}
 		cookiesFile, err := validateCookieFile(s.service.GetDataDir(), settings.CookiesFile)
@@ -102,7 +103,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.TrimSpace(settings.CookiesFrom) != "" {
-			writeError(w, http.StatusBadRequest, fmt.Errorf("browser cookie import is not available in web mode"))
+			writeError(w, http.StatusBadRequest, errors.New(s.service.Text("web.browser_cookies")))
 			return
 		}
 		cookiesFile, err := validateCookieFile(s.service.GetDataDir(), settings.CookiesFile)
@@ -157,7 +158,7 @@ func (s *Server) validateStoredWebSettings(ctx context.Context) (core.Settings, 
 		return settings, err
 	}
 	if strings.TrimSpace(settings.CookiesFrom) != "" {
-		return settings, fmt.Errorf("browser cookie import is not available in web mode")
+		return settings, errors.New(s.service.Text("web.browser_cookies"))
 	}
 	if _, err := validateCookieFile(s.service.GetDataDir(), settings.CookiesFile); err != nil {
 		return settings, err

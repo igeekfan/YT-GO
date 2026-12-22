@@ -111,7 +111,9 @@ func applyCookiesArgs(cmd *ytdlp.Command, settings Settings) *ytdlp.Command {
 }
 
 // applyFormatArgs maps a quality preset to the go-ytdlp Format builder method.
-func applyFormatArgs(cmd *ytdlp.Command, quality string) *ytdlp.Command {
+// WebM holds other codecs than MP4, so it needs its own first choice: picking the
+// MP4 streams would mean encoding the whole video again.
+func applyFormatArgs(cmd *ytdlp.Command, quality, container string) *ytdlp.Command {
 	if len(quality) > 3 && quality[:3] == "fa:" {
 		cmd.Format(quality[3:]).ExtractAudio()
 		return cmd
@@ -124,21 +126,33 @@ func applyFormatArgs(cmd *ytdlp.Command, quality string) *ytdlp.Command {
 		cmd.Format(quality[2:])
 		return cmd
 	}
-	switch quality {
-	case "1080p":
-		cmd.Format("bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]")
-	case "720p":
-		cmd.Format("bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]")
-	case "480p":
-		cmd.Format("bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]")
-	case "360p":
-		cmd.Format("bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]")
-	case "audio":
+	if quality == "audio" {
 		cmd.Format("bestaudio/best").ExtractAudio()
-	default:
-		cmd.Format("bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
+		return cmd
 	}
+	height := ""
+	switch quality {
+	case "1080p", "720p", "480p", "360p":
+		height = "[height<=" + strings.TrimSuffix(quality, "p") + "]"
+	}
+	videoExt, audioExt := "mp4", "m4a"
+	if container == "webm" {
+		videoExt, audioExt = "webm", "webm"
+	}
+	cmd.Format(fmt.Sprintf("bestvideo%[1]s[ext=%[2]s]+bestaudio[ext=%[3]s]/bestvideo%[1]s+bestaudio/best%[1]s", height, videoExt, audioExt))
 	return cmd
+}
+
+// applyContainerArgs puts the streams into the chosen container without encoding
+// them again. Only WebM needs a fallback, for sites that offer no WebM streams.
+func applyContainerArgs(cmd *ytdlp.Command, container string) {
+	switch container {
+	case "":
+	case "webm":
+		cmd.MergeOutputFormat("webm/mkv").RecodeVideo("webm")
+	default:
+		cmd.MergeOutputFormat(container).RemuxVideo(container)
+	}
 }
 
 // CheckYtDlp verifies yt-dlp availability and returns its status.

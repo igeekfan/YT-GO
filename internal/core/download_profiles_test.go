@@ -160,7 +160,7 @@ func TestDownloadCommandUsesExplicitOptions(t *testing.T) {
 		"--write-subs", "--write-auto-subs", "--embed-subs", "--sub-langs en", filepath.Join(outputDir, "archive-%(id)s.%(ext)s"),
 	}, []string{"--audio-format wav", "--merge-output-format", "--sub-langs de"})
 	check(DownloadRequest{Quality: "f:22", Options: &DownloadOptions{VideoContainer: "mkv"}},
-		[]string{"--format 22", "--recode-video mkv"}, []string{"--merge-output-format", "--playlist-items", "--write-subs"})
+		[]string{"--format 22", "--merge-output-format mkv", "--remux-video mkv"}, []string{"--recode-video", "--playlist-items", "--write-subs"})
 	check(DownloadRequest{Quality: "audio", Options: &DownloadOptions{AudioFormat: "default", VideoContainer: "mkv"}},
 		[]string{"--audio-format mp3"}, []string{"--audio-format wav", "--recode-video"})
 	check(DownloadRequest{Quality: "best", Options: &DownloadOptions{VideoContainer: "auto"}},

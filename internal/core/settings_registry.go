@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -96,7 +97,40 @@ func MergeSettingsPatch(current Settings, patch SettingsPatch) (Settings, error)
 	if err := json.Unmarshal(merged, &result); err != nil {
 		return Settings{}, fmt.Errorf("decode merged settings: %w", err)
 	}
+	if err := validateChangedValues(current, result); err != nil {
+		return result, err
+	}
 	return result, ValidateSettings(result)
+}
+
+var rateLimitPattern = regexp.MustCompile(`^(\d+\.?\d*|\.\d+)[KMGkmg]?$`)
+
+// validateChangedValues rejects values the app does not know. It skips values that
+// stay the same, so an old stored value cannot block saving the other settings.
+func validateChangedValues(current, next Settings) error {
+	if next.Quality != current.Quality {
+		switch next.Quality {
+		case "", "best", "1080p", "720p", "480p", "360p", "audio":
+		default:
+			return fmt.Errorf("unsupported quality: %q", next.Quality)
+		}
+	}
+	if next.Language != current.Language && next.Language != "" {
+		if _, ok := translations[Lang(next.Language)]; !ok {
+			return fmt.Errorf("unsupported language: %q", next.Language)
+		}
+	}
+	if next.Theme != current.Theme {
+		switch next.Theme {
+		case "", "light", "dark":
+		default:
+			return fmt.Errorf("unsupported theme: %q", next.Theme)
+		}
+	}
+	if next.RateLimit != current.RateLimit && next.RateLimit != "" && !rateLimitPattern.MatchString(next.RateLimit) {
+		return fmt.Errorf("invalid rate limit: %q", next.RateLimit)
+	}
+	return nil
 }
 
 // ValidateSettings applies storage-level validation shared by desktop and web callers.

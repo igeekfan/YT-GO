@@ -3,7 +3,7 @@ package httpapi
 import (
 	"crypto/sha256"
 	"crypto/subtle"
-	"fmt"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -48,29 +48,19 @@ func (s *Server) handleOrigin(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 
-	allowed := false
 	allowOrigin := origin
-	switch {
-	case s.corsOrigin == "*":
-		allowed = true
+	if s.corsOrigin == "*" {
 		allowOrigin = "*"
-	case s.corsOrigin != "":
-		allowed = origin == s.corsOrigin
-	default:
-		parsed, err := url.Parse(origin)
-		allowed = err == nil &&
-			(parsed.Scheme == "http" || parsed.Scheme == "https") &&
-			parsed.User == nil && parsed.Host != "" &&
-			parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == "" &&
-			strings.EqualFold(parsed.Host, r.Host)
 	}
+	// The app's own page stays allowed when another site is allowed as well.
+	allowed := s.corsOrigin == "*" || (s.corsOrigin != "" && origin == s.corsOrigin) || isSameOrigin(origin, r.Host)
 	if !allowed {
-		writeError(w, http.StatusForbidden, fmt.Errorf("CORS origin is not allowed"))
+		writeError(w, http.StatusForbidden, errors.New(s.service.Text("web.origin_blocked")))
 		return true
 	}
 
 	w.Header().Set("Access-Control-Allow-Origin", allowOrigin)
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 	w.Header().Set("Access-Control-Max-Age", "86400")
 	w.Header().Set("Vary", "Origin")
@@ -79,6 +69,15 @@ func (s *Server) handleOrigin(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+func isSameOrigin(origin, host string) bool {
+	parsed, err := url.Parse(origin)
+	return err == nil &&
+		(parsed.Scheme == "http" || parsed.Scheme == "https") &&
+		parsed.User == nil && parsed.Host != "" &&
+		parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == "" &&
+		strings.EqualFold(parsed.Host, host)
 }
 
 // isAuthWhitelisted returns true if the path does not require authentication.

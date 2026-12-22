@@ -35,6 +35,7 @@ type structuredProgressUpdate struct {
 	FragmentIndex   int
 	FragmentCount   int
 	Filename        string
+	Speed           float64
 }
 
 type structuredProgressPayload struct {
@@ -47,6 +48,7 @@ type structuredProgressPayload struct {
 		TmpFilename        string  `json:"tmpfilename,omitempty"`
 		FragmentIndex      int     `json:"fragment_index,omitempty"`
 		FragmentCount      int     `json:"fragment_count,omitempty"`
+		Speed              float64 `json:"speed,omitempty"`
 	} `json:"progress"`
 }
 
@@ -82,6 +84,7 @@ func parseStructuredProgressLine(line string) (structuredProgressUpdate, bool) {
 		FragmentIndex:   payload.Progress.FragmentIndex,
 		FragmentCount:   payload.Progress.FragmentCount,
 		Filename:        filename,
+		Speed:           payload.Progress.Speed,
 	}, true
 }
 

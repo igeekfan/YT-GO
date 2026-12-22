@@ -46,7 +46,7 @@ func (s *Service) enqueueDownload(req DownloadRequest, ytdlpPath string) (string
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	if !s.accepting {
-		return "", ErrServiceClosed
+		return "", s.localizeError("download.service_closed", ErrServiceClosed)
 	}
 	s.ensureRuntimeLocked()
 	s.mu.Lock()
@@ -88,7 +88,7 @@ func (s *Service) enqueueDownloadLocked(req DownloadRequest, ytdlpPath string, i
 		return queuedDownload{taskID: taskID, ready: job.ready}, nil
 	default:
 		control.cancel(nil)
-		return queuedDownload{}, ErrDownloadQueueFull
+		return queuedDownload{}, s.localizeError("download.queue_full", ErrDownloadQueueFull)
 	}
 }
 
@@ -116,7 +116,7 @@ func (s *Service) executeDownload(job downloadJob) {
 			job.ytdlpPath = s.resolveYtDlp()
 		}
 		if job.ytdlpPath == "" {
-			err = errors.New("yt-dlp not found")
+			err = errors.New(s.i18n.T("playlist.ytdlpNotFound"))
 			break
 		}
 		result, err = s.runYtDlpDownload(job)
@@ -136,6 +136,30 @@ func (s *Service) executeDownload(job downloadJob) {
 }
 
 func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
+	release, err := s.lockDownloadTarget(job.control.ctx, job.request)
+	if err != nil {
+		return downloadResult{}, context.Canceled
+	}
+	defer release()
+
+	options := job.request.mediaOptions
+	if options == nil {
+		resolved := resolveDownloadMediaOptions(s.GetSettings(), job.request)
+		options = &resolved
+	}
+	result, plan, err := s.runYtDlpAttempt(job)
+	if err != nil || !result.reused || s.isSameDownload(job.taskID, job.request, plan, result.outputPath) {
+		return result, err
+	}
+	renamed := *options
+	renamed.FilenameTemplate = s.nextFilenameTemplate(job.taskID, job.request, plan, options.FilenameTemplate, result.outputPath)
+	job.request.mediaOptions = &renamed
+	s.emitDownloadLog(job.taskID, fmt.Sprintf("[YT-GO] %s belongs to another download. Saving as: %s", result.outputPath, renamed.FilenameTemplate))
+	result, _, err = s.runYtDlpAttempt(job)
+	return result, err
+}
+
+func (s *Service) runYtDlpAttempt(job downloadJob) (downloadResult, downloadPlan, error) {
 	taskID := job.taskID
 	req := job.request
 	ctx := job.control.ctx
@@ -152,13 +176,18 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 	// from stdout/stderr, just like the old implementation.
 	execCmd, buildErr := s.buildDownloadCommand(processCtx, req, ytdlpPath)
 	if buildErr != nil {
-		return downloadResult{}, buildErr
+		return downloadResult{}, downloadPlan{}, buildErr
 	}
 	if ctx.Err() != nil {
-		return downloadResult{}, context.Canceled
+		return downloadResult{}, downloadPlan{}, context.Canceled
 	}
 
+	var plan downloadPlan
+	var progress downloadProgress
+	plannedVideos := 0
+	outputFiles := make(map[string]struct{})
 	var lastOutputFile string
+	var lastErrorLine string
 	var youtubeFiles map[string]string
 	writer := &lineWriter{handler: func(line string) {
 		line = sanitizeYTLine(line)
@@ -169,7 +198,14 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 			if isSidecarProgressFile(progressUpdate.Filename) {
 				return
 			}
-			s.handleStructuredProgressLog(taskID, progressUpdate)
+			s.handleStructuredProgressLog(taskID, &progress, progressUpdate)
+			return
+		}
+		if next, ok := parseDownloadPlan(line); ok {
+			plan = next
+			plannedVideos++
+			progress.begin(plan)
+			s.describeDownload(taskID, plan)
 			return
 		}
 		if payload, ok := strings.CutPrefix(line, youtubeOutputPrefix); ok {
@@ -180,6 +216,7 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 			}
 			if err := json.Unmarshal([]byte(payload), &output); err == nil && output.Path != "" {
 				lastOutputFile = output.Path
+				outputFiles[output.Path] = struct{}{}
 				if strings.EqualFold(output.Extractor, "Youtube") && youtubeVideoIDPattern.MatchString(output.ID) {
 					if youtubeFiles == nil {
 						youtubeFiles = make(map[string]string)
@@ -191,9 +228,13 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 		}
 		if m := finalPathRe.FindStringSubmatch(line); m != nil {
 			lastOutputFile = strings.TrimSpace(m[1])
+			outputFiles[lastOutputFile] = struct{}{}
 			return
 		}
 		s.emitDownloadLog(taskID, line)
+		if strings.HasPrefix(line, "ERROR:") {
+			lastErrorLine = line
+		}
 		m := progressRe.FindStringSubmatch(line)
 		if m != nil {
 			pct, _ := strconv.ParseFloat(m[1], 64)
@@ -243,7 +284,7 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 
 	runErr := execCmd.Start()
 	if runErr != nil {
-		return downloadResult{}, runErr
+		return downloadResult{}, downloadPlan{}, runErr
 	}
 	pid := execCmd.Process.Pid
 	if err := job.control.attachProcess(pid, processCancel); err != nil {
@@ -257,7 +298,13 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 	writer.Flush()
 
 	if ctx.Err() != nil {
-		return downloadResult{}, context.Canceled
+		// Closing the app also stops downloads, but those can be resumed later.
+		if context.Cause(ctx) != ErrServiceClosed {
+			if err := progress.removePartialFiles(req.OutputDir); err != nil {
+				s.emitLog("failed to remove partial files for task %s: %v", taskID, err)
+			}
+		}
+		return downloadResult{}, plan, context.Canceled
 	}
 	result := downloadResult{}
 	if runErr != nil {
@@ -279,8 +326,11 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 				result.outputPath = filepath.Join(req.OutputDir, result.outputPath)
 			}
 			result.warning = fmt.Sprintf("[YT-GO] Download completed with warnings: %s", runErr.Error())
+		} else if lastErrorLine != "" {
+			// yt-dlp's own message says more than its exit status.
+			return downloadResult{}, downloadPlan{}, errors.New(normalizeYtDlpError(s.i18n, lastErrorLine, s.GetSettings()))
 		} else {
-			return downloadResult{}, runErr
+			return downloadResult{}, downloadPlan{}, runErr
 		}
 	} else if lastOutputFile != "" {
 		if !filepath.IsAbs(lastOutputFile) {
@@ -303,10 +353,50 @@ func (s *Service) runYtDlpDownload(job downloadJob) (downloadResult, error) {
 			}
 		}
 	}
-	if job.incremental && len(result.youtubeVideoIDs) == 0 {
-		return downloadResult{}, errors.New(s.i18n.T("incremental.outputMissing"))
+	if size := outputFilesSize(req.OutputDir, outputFiles); size > 0 {
+		result.size = formatBytes(size)
 	}
-	return result, nil
+	result.reused = plannedVideos == 1 && len(outputFiles) == 1 && progress.foundExisting(result.outputPath)
+	if job.incremental && len(result.youtubeVideoIDs) == 0 {
+		return downloadResult{}, downloadPlan{}, errors.New(s.i18n.T("incremental.outputMissing"))
+	}
+	return result, plan, nil
+}
+
+// describeDownload fills in what the task list shows when a link was queued
+// without looking up its video first.
+func (s *Service) describeDownload(taskID string, plan downloadPlan) {
+	title := plan.taskTitle()
+	if title == "" {
+		return
+	}
+	var updated *DownloadTask
+	s.mu.Lock()
+	if task, ok := s.downloads[taskID]; ok && (task.Title == "" || task.Title == task.URL) {
+		task.Title = title
+		if task.Thumbnail == "" {
+			task.Thumbnail = downloadHistoryURL(plan.Thumbnail)
+		}
+		updated = cloneDownloadTask(task)
+		s.enqueueTaskSaveLocked(updated)
+	}
+	s.mu.Unlock()
+	if updated != nil {
+		s.emitActiveDownloadUpdate(taskID, updated)
+	}
+}
+
+func outputFilesSize(outputDir string, files map[string]struct{}) int64 {
+	total := int64(0)
+	for path := range files {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(outputDir, path)
+		}
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			total += info.Size()
+		}
+	}
+	return total
 }
 
 // lineWriter buffers bytes into complete lines and calls handler for each.
@@ -513,56 +603,38 @@ func applyYouTubeAutoSubtitleWorkarounds(builder interface {
 	builder.SleepSubtitles(1.5)
 }
 
-func (s *Service) handleStructuredProgressLog(taskID string, progress structuredProgressUpdate) {
-	now := time.Now()
+func (s *Service) handleStructuredProgressLog(taskID string, tracker *downloadProgress, progress structuredProgressUpdate) {
+	totals := tracker.update(progress, time.Now())
+	eta := ""
+	if totals.eta > 0 {
+		eta = formatDuration(totals.eta)
+	}
 	var updated *DownloadTask
 	var logLine string
 
 	s.mu.Lock()
 	if task, ok := s.downloads[taskID]; ok {
-		startedAt, err := time.Parse(time.RFC3339, task.CreatedAt)
-		if err != nil {
-			startedAt = now
+		task.Progress = totals.percent
+		if totals.total > 0 {
+			task.Size = formatBytes(totals.total)
+		} else if totals.downloaded > 0 {
+			task.Size = formatBytes(totals.downloaded)
 		}
-
-		elapsedSeconds := now.Sub(startedAt).Seconds()
-		speedBytesPerSec := 0.0
-		if elapsedSeconds > 0 {
-			speedBytesPerSec = float64(progress.DownloadedBytes) / elapsedSeconds
-		}
-
-		percent := 0.0
-		if progress.TotalBytes > 0 {
-			percent = float64(progress.DownloadedBytes) / float64(progress.TotalBytes) * 100
-		}
-		if progress.Status == "finished" && percent < 100 {
-			percent = 100
-		}
-
-		eta := ""
-		if speedBytesPerSec > 0 && progress.TotalBytes > progress.DownloadedBytes {
-			remainingSeconds := float64(progress.TotalBytes-progress.DownloadedBytes) / speedBytesPerSec
-			eta = formatDuration(time.Duration(remainingSeconds * float64(time.Second)))
-		}
-
-		task.Progress = percent
-		if progress.TotalBytes > 0 {
-			task.Size = formatBytes(progress.TotalBytes)
-		} else if progress.DownloadedBytes > 0 {
-			task.Size = formatBytes(progress.DownloadedBytes)
-		}
-		if speedBytesPerSec > 0 {
-			task.Speed = formatSpeed(speedBytesPerSec)
+		if totals.speed > 0 {
+			task.Speed = formatSpeed(totals.speed)
 		}
 		task.ETA = eta
 
 		copy := *task
 		updated = &copy
 
-		if progress.TotalBytes > 0 {
-			logLine = fmt.Sprintf("[download] %.1f%% of %s at %s", percent, formatBytes(progress.TotalBytes), task.Speed)
+		if totals.total > 0 {
+			logLine = fmt.Sprintf("[download] %.1f%% of %s", totals.percent, formatBytes(totals.total))
 		} else {
-			logLine = fmt.Sprintf("[download] %s downloaded at %s", formatBytes(progress.DownloadedBytes), task.Speed)
+			logLine = fmt.Sprintf("[download] %s downloaded", formatBytes(totals.downloaded))
+		}
+		if task.Speed != "" {
+			logLine += " at " + task.Speed
 		}
 		if eta != "" {
 			logLine += fmt.Sprintf(" ETA %s", eta)
@@ -603,11 +675,11 @@ func (s *Service) RemoveDownload(taskID string) error {
 	task, ok := s.downloads[taskID]
 	if !ok {
 		s.mu.Unlock()
-		return fmt.Errorf("task not found")
+		return errors.New(s.i18n.T("download.not_found"))
 	}
 	if task.Status == "pending" || task.Status == "downloading" {
 		s.mu.Unlock()
-		return fmt.Errorf("active task cannot be removed")
+		return errors.New(s.i18n.T("download.remove_active"))
 	}
 	delete(s.downloads, taskID)
 	s.enqueueTaskDeleteLocked([]string{taskID})

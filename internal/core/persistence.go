@@ -10,6 +10,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// settingsResetKey is not a setting. It records that the app was set up before.
+const settingsResetKey = "settingsReset"
+
 const persistenceQueueCapacity = maxQueuedDownloads*3 + 32
 
 type persistenceOperationKind uint8
@@ -85,7 +88,13 @@ func (s *Service) applyPersistenceOperation(operation persistenceOperation) erro
 	case persistenceSaveSettings:
 		return persistSettingValues(db, operation.settings)
 	case persistenceDeleteSettings:
-		return db.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&SettingValueRecord{}).Error
+		return db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&SettingValueRecord{}).Error; err != nil {
+				return err
+			}
+			// Without any row the next start would count as the first run.
+			return tx.Create(&SettingValueRecord{Key: settingsResetKey, Value: "true"}).Error
+		})
 	default:
 		return fmt.Errorf("unknown persistence operation: %d", operation.kind)
 	}

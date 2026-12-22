@@ -36,7 +36,7 @@ func (s *Server) handleVideoInfo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	validatedURL, err := s.urls.validate(r.Context(), req.URL)
+	validatedURL, err := s.validateURL(r.Context(), req.URL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -63,7 +63,7 @@ func (s *Server) handleFormats(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	validatedURL, err := s.urls.validate(r.Context(), req.URL)
+	validatedURL, err := s.validateURL(r.Context(), req.URL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -90,7 +90,7 @@ func (s *Server) handlePlaylist(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	validatedURL, err := s.urls.validate(r.Context(), req.URL)
+	validatedURL, err := s.validateURL(r.Context(), req.URL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

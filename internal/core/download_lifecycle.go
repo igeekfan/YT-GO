@@ -101,6 +101,7 @@ type downloadResult struct {
 	size            string
 	warning         string
 	youtubeVideoIDs []string
+	reused          bool // The file was already there, so nothing was downloaded.
 }
 
 type downloadOutcome uint8
@@ -292,7 +293,7 @@ func (s *Service) CancelDownload(taskID string) error {
 	}
 	s.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("task not found or not active")
+		return errors.New(s.i18n.T("download.not_found"))
 	}
 	control.cancel(nil)
 	if err := control.terminateProcess(); err != nil {

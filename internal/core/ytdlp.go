@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -24,7 +25,7 @@ func (s *Service) GetVideoInfo(rawInput string) (VideoInfo, error) {
 	}
 	ytdlpPath := s.resolveYtDlp()
 	if ytdlpPath == "" {
-		return VideoInfo{}, fmt.Errorf("yt-dlp not found")
+		return VideoInfo{}, errors.New(s.i18n.T("playlist.ytdlpNotFound"))
 	}
 	settings := s.GetSettings()
 	if err := ensureYouTubeJSRuntime(s.i18n, videoURL, settings); err != nil {
@@ -425,7 +426,7 @@ func (s *Service) GetFormats(rawInput string) (FormatInfo, error) {
 	}
 	ytdlpPath := s.resolveYtDlp()
 	if ytdlpPath == "" {
-		return FormatInfo{}, fmt.Errorf("yt-dlp not found")
+		return FormatInfo{}, errors.New(s.i18n.T("playlist.ytdlpNotFound"))
 	}
 	settings := s.GetSettings()
 	if err := ensureYouTubeJSRuntime(s.i18n, videoURL, settings); err != nil {

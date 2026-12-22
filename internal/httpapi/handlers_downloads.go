@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -48,7 +49,7 @@ func (s *Server) handleDownloadReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	results := core.ReviewDownloadURLs(req.Input, func(rawURL string) (string, error) {
-		return s.urls.validate(r.Context(), rawURL)
+		return s.validateURL(r.Context(), rawURL)
 	})
 	writeJSON(w, http.StatusOK, results)
 }
@@ -58,7 +59,7 @@ func (s *Server) downloadValidator(ctx context.Context) core.DownloadValidator {
 		if _, err := s.validateStoredWebSettings(ctx); err != nil {
 			return "", "", err
 		}
-		validatedURL, err := s.urls.validate(ctx, rawURL)
+		validatedURL, err := s.validateURL(ctx, rawURL)
 		if err != nil {
 			return "", "", err
 		}
@@ -70,6 +71,14 @@ func (s *Server) downloadValidator(ctx context.Context) core.DownloadValidator {
 	}
 }
 
+func (s *Server) validateURL(ctx context.Context, rawURL string) (string, error) {
+	validatedURL, err := s.urls.validate(ctx, rawURL)
+	if err != nil {
+		return "", s.service.LocalizeErrorWithCause("web.url_blocked", err)
+	}
+	return validatedURL, nil
+}
+
 func (s *Server) validateDownloadDestination(outputDir, filenameTemplate string) (string, error) {
 	if err := validateFilenameTemplate(filenameTemplate); err != nil {
 		return "", err
@@ -77,7 +86,11 @@ func (s *Server) validateDownloadDestination(outputDir, filenameTemplate string)
 	if s.fixedDir != "" {
 		outputDir = s.fixedDir
 	}
-	return s.downloads.ensureDir(outputDir)
+	validatedDir, err := s.downloads.ensureDir(outputDir)
+	if err != nil {
+		return "", s.service.LocalizeErrorWithCause("web.output_dir_blocked", err)
+	}
+	return validatedDir, nil
 }
 
 func (s *Server) handleDownloadAction(w http.ResponseWriter, r *http.Request) {
@@ -170,11 +183,11 @@ func (s *Server) serveDownloadFile(w http.ResponseWriter, r *http.Request, taskI
 		return
 	}
 	if task.OutputPath == "" {
-		writeError(w, http.StatusNotFound, fmt.Errorf("file not available"))
+		writeError(w, http.StatusNotFound, errors.New(s.service.Text("web.file_unavailable")))
 		return
 	}
 	if task.Status != "completed" {
-		writeError(w, http.StatusConflict, fmt.Errorf("download is not completed"))
+		writeError(w, http.StatusConflict, errors.New(s.service.Text("web.not_completed")))
 		return
 	}
 
